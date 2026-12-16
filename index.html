@@ -107,7 +107,15 @@ footer { padding: 6px 20px 16px; }
   .filters { position: static; max-height: none; }
 }
 
-.modal{justify-content:center;align-items:center}.dialog{background:#fff;border-radius:12px;padding:22px;width:min(460px,92vw)}.dialog h2{margin:0 0 8px}.dialog .actions{position:static}
+.modal{justify-content:center;align-items:center}.dialog{background:#fff;border-radius:12px;padding:22px;width:min(460px,92vw)}.dialog h2{margin:0 0 8px}.dialog .actions{position:static}.dialog .lbl{display:block;font-weight:600;margin:10px 0 5px}
+.wtag{display:inline-block;font-size:11px;font-weight:600;border-radius:4px;padding:1px 6px;margin-top:2px;white-space:nowrap}
+.wtag.hi{background:#fde8e8;color:#c53030}.wtag.mid{background:#fdf2dc;color:#b7791f}.wtag.lo{background:#eef0f3;color:#6b7684}
+.webcell{max-width:190px;overflow-wrap:anywhere}
+.webrow{display:flex;gap:8px;margin:6px 0}.webrow input{flex:1}
+.bar{display:grid;grid-template-columns:110px 1fr 34px;gap:8px;align-items:center;margin:5px 0;font-size:13px}
+.bar .track{background:#eef0f3;border-radius:4px;height:8px;overflow:hidden}.bar .fill{height:100%}
+.bar .fill.g{background:#188a4a}.bar .fill.o{background:#d69e2e}.bar .fill.r{background:#c53030}.bar b{text-align:right}
+.drawer h4{margin:12px 0 4px}
 </style>
 </head>
 <body>
@@ -118,7 +126,7 @@ footer { padding: 6px 20px 16px; }
       <button class="tab" data-view="leads">Mina leads <span id="leadCount" class="pill">0</span></button>
     </nav>
     <div id="updated" class="muted small"></div>
-    <button id="keyBtn" class="ghost">API-nyckel</button>
+    <button id="keyBtn" class="ghost">Inställningar</button>
   </header>
 
   <main>
@@ -207,6 +215,14 @@ footer { padding: 6px 20px 16px; }
           <div id="status" class="muted">Välj filter till vänster och klicka <b>Sök leads</b>.</div>
           <div class="resultactions">
             <input id="quickFilter" placeholder="Filtrera i resultatet…" />
+            <select id="webFilter" title="Filtrera på webbplats">
+              <option value="">Webb: alla</option>
+              <option value="needs">Stort webbbehov (40+)</option>
+              <option value="none">Ingen egen domän</option>
+              <option value="own">Har egen domän</option>
+              <option value="analyzed">Analyserade</option>
+            </select>
+            <button id="analyzeBtn" class="ghost" disabled title="Analysera webbplatsen för markerade rader, eller raderna på den här sidan">Analysera webb (sidan)</button>
             <button id="saveSelected" class="ghost" disabled>Spara markerade</button>
             <button id="exportResults" class="ghost" disabled>Exportera CSV</button>
           </div>
@@ -223,6 +239,7 @@ footer { padding: 6px 20px 16px; }
                 <th data-sort="omsKl">Omsättning</th>
                 <th data-sort="kommun">Ort</th>
                 <th>Kontakt</th>
+                <th data-sort="webbSort" title="Webbbehov: högre = större förbättringsbehov">Webb</th>
                 <th data-sort="startDat">Start</th>
                 <th></th>
               </tr>
@@ -266,10 +283,14 @@ footer { padding: 6px 20px 16px; }
 
   <div id="keyDialog" class="drawer modal hidden">
     <form id="keyForm" class="dialog">
-      <h2>API-nyckel till SCB</h2>
+      <h2>Inställningar</h2>
+      <label class="lbl" for="keyInput">API-nyckel till SCB (krävs)</label>
       <p id="keyMsg"></p>
       <input id="keyInput" type="password" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off" required />
-      <p class="muted small">Nyckeln sparas bara i den här webbläsaren och skickas endast till apiafr.scb.se. Ansök om nyckel hos SCB (allmänna företagsregistret).</p>
+      <p class="muted small">Skickas endast till apiafr.scb.se. Ansök om nyckel hos SCB (allmänna företagsregistret).</p>
+      <label class="lbl" for="gkeyInput">Google API-nyckel för webbanalys (valfri men behövs i praktiken)</label>
+      <input id="gkeyInput" type="password" placeholder="AIza…" autocomplete="off" />
+      <p class="muted small">Gratis: skapa ett projekt i Google Cloud Console, aktivera <b>PageSpeed Insights API</b> och skapa en API-nyckel (ca 25 000 analyser/dag). Begränsa gärna nyckeln till PageSpeed Insights API och er webbadress. Skickas endast till googleapis.com. Båda nycklarna sparas bara i den här webbläsaren.</p>
       <div class="actions"><button type="submit" class="primary">Spara</button><button type="button" id="keyCancel" class="ghost">Avbryt</button></div>
     </form>
   </div>
@@ -547,7 +568,7 @@ const SCB = (() => {
 
   function toCsv(rows) {
     const cols = ['namn', 'orgNr', 'score', 'status', 'sni', 'sniText', 'anstalldaKlass', 'omsattningsKlass', 'kommun', 'lan',
-      'gatuAdress', 'postNr', 'postOrt', 'tel', 'epost', 'telefonSparr', 'startDat', 'webbplats', 'kontaktperson', 'anteckningar'];
+      'gatuAdress', 'postNr', 'postOrt', 'tel', 'epost', 'telefonSparr', 'startDat', 'webbplats', 'webbDoman', 'webbBehov', 'mobilPrestanda', 'webbProblem', 'kontaktperson', 'anteckningar'];
     const esc = (v) => { const s = v == null ? '' : String(v); return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     const lines = [cols.join(';')];
     for (const r of rows) {
@@ -610,6 +631,177 @@ const SCB = (() => {
 
 </script>
 <script>
+/* Steg 1: hitta webbplats via e-postdomän. Steg 2: analysera den med Google PageSpeed Insights. */
+'use strict';
+const WEB = (() => {
+  const LS_GKEY = 'j2.googleKey', LS_DOMAINS = 'j2.domains', LS_PREFIX = 'j2.web.';
+  const TTL = 14 * 864e5;
+  const ls = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  };
+
+  // Vanliga e-post-/internetleverantörer: ger ingen egen domän
+  const WEBMAIL = new Set(`gmail.com googlemail.com hotmail.com hotmail.se hotmail.co.uk outlook.com outlook.se live.com live.se msn.com
+    yahoo.com yahoo.se ymail.com icloud.com me.com mac.com aol.com protonmail.com proton.me pm.me gmx.com gmx.net gmx.de mail.com
+    telia.com telia.se bredband.net bredband2.com bredband.com comhem.se tele2.se spray.se passagen.se swipnet.se home.se glocalnet.net
+    bahnhof.se ownit.se tiscali.se tele2.com bostream.nu chello.se algonet.se privat.se hem.utfors.se live.dk hotmail.dk hotmail.no
+    online.no yandex.com yandex.ru mail.ru qq.com 163.com`.split(/\s+/).filter(Boolean));
+
+  const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ');
+  const STOP = new Set(['ab', 'aktiebolag', 'hb', 'kb', 'handelsbolag', 'i', 'och', 'the', 'sverige', 'sweden', 'svenska', 'group', 'publ', 'firma', 'ek', 'for', 'ekonomisk', 'forening']);
+
+  function cleanDomain(d) {
+    d = String(d || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/[\/?#].*$/, '').replace(/^www\./, '').replace(/^mail\./, '');
+    return /^[a-z0-9åäö.-]+\.[a-z]{2,}$/.test(d) ? d : '';
+  }
+
+  // Hur troligt är det att domänen hör till företaget?
+  function confidence(domain, name) {
+    const label = norm(domain.split('.')[0]).replace(/ /g, '');
+    const words = norm(name).split(' ').filter((w) => w.length >= 3 && !STOP.has(w));
+    const compact = words.join('');
+    if (!label) return 'osäker';
+    if (compact && (compact.includes(label) || label.includes(compact))) return 'hög';
+    if (words.some((w) => w.length >= 4 && label.includes(w))) return 'hög';
+    return 'osäker';
+  }
+
+  function overrides() { return ls.get(LS_DOMAINS, {}); }
+  function setOverride(peOrgNr, domain) {
+    const o = overrides();
+    if (domain === null) delete o[peOrgNr]; else o[peOrgNr] = domain;
+    ls.set(LS_DOMAINS, o);
+  }
+
+  // Webbinfo för en rad: { domain, own, source, confidence, analysis }
+  function info(row) {
+    const o = overrides()[row.peOrgNr];
+    if (o !== undefined) {
+      const d = cleanDomain(o);
+      return { domain: d, own: !!d, source: 'manuell', confidence: d ? 'hög' : '', analysis: d ? cached(d) : null };
+    }
+    const fromSite = cleanDomain(row.webbplats);
+    if (fromSite) return { domain: fromSite, own: true, source: 'sparad', confidence: 'hög', analysis: cached(fromSite) };
+    const email = String(row.epost || '').trim().toLowerCase();
+    const at = email.lastIndexOf('@');
+    if (at < 0) return { domain: '', own: false, source: 'ingen e-post', confidence: '', analysis: null };
+    const d = cleanDomain(email.slice(at + 1));
+    if (!d || WEBMAIL.has(d)) return { domain: '', own: false, source: 'webbmejl', mailDomain: d, confidence: '', analysis: null };
+    return { domain: d, own: true, source: 'e-post', confidence: confidence(d, row.namn + ' ' + (row.juridisktNamn || '')), analysis: cached(d) };
+  }
+
+  function cached(domain) {
+    const c = ls.get(LS_PREFIX + domain, null);
+    return c && Date.now() - c.t < TTL ? c.r : null;
+  }
+
+  // ---------- PageSpeed ----------
+  const getGoogleKey = () => ls.get(LS_GKEY, '');
+  const setGoogleKey = (k) => ls.set(LS_GKEY, String(k || '').trim());
+
+  const pct = (x) => (typeof x === 'number' ? Math.round(x * 100) : null);
+
+  function parsePsi(json, domain) {
+    const lr = json.lighthouseResult || {};
+    const a = lr.audits || {};
+    const c = lr.categories || {};
+    const r = {
+      status: 'ok', domain,
+      finalUrl: lr.finalDisplayedUrl || lr.finalUrl || ('https://' + domain),
+      scores: { perf: pct(c.performance?.score), seo: pct(c.seo?.score), a11y: pct(c.accessibility?.score), bp: pct(c['best-practices']?.score) },
+      https: a['is-on-https'] ? a['is-on-https'].score === 1 : null,
+      viewport: a['viewport'] ? a['viewport'].score === 1 : null,
+      metaDesc: a['meta-description'] ? a['meta-description'].score === 1 : null,
+      title: a['document-title'] ? a['document-title'].score === 1 : null,
+      lcp: a['largest-contentful-paint']?.displayValue || '',
+      lcpMs: a['largest-contentful-paint']?.numericValue ?? null,
+      cms: (lr.stackPacks || []).map((s) => s.title || s.id),
+      analyzedAt: new Date().toISOString(),
+    };
+    if (lr.runtimeError && lr.runtimeError.code && lr.runtimeError.code !== 'NO_ERROR') {
+      return { status: 'down', domain, error: lr.runtimeError.message || lr.runtimeError.code, analyzedAt: r.analyzedAt };
+    }
+    return withBadScore(r);
+  }
+
+  // "Dålig hemsida"-poäng: 0 = toppsajt, 100 = stort förbättringsbehov
+  function withBadScore(r) {
+    const issues = []; let s = 0;
+    const add = (pts, txt) => { s += pts; issues.push(txt); };
+    const { perf, seo, a11y, bp } = r.scores;
+    if (r.https === false) add(20, 'Ingen HTTPS (osäker anslutning)');
+    if (r.viewport === false) add(25, 'Inte mobilanpassad');
+    if (perf != null) { if (perf < 50) add(30, `Långsam på mobil (${perf}/100)`); else if (perf < 90) add(15, `Medelsnabb på mobil (${perf}/100)`); }
+    if (r.lcpMs != null && r.lcpMs > 4000) add(5, `Huvudinnehållet laddar på ${r.lcp}`);
+    if (seo != null && seo < 80) add(15, `Svag teknisk SEO (${seo}/100)`);
+    if (a11y != null && a11y < 80) add(10, `Brister i tillgänglighet (${a11y}/100)`);
+    if (bp != null && bp < 80) add(10, `Brister i bästa praxis (${bp}/100)`);
+    if (r.metaDesc === false) add(5, 'Saknar metabeskrivning');
+    if (r.title === false) add(5, 'Saknar sidtitel');
+    r.badScore = Math.min(100, s);
+    r.issues = issues;
+    return r;
+  }
+
+  const DOWN_RE = /FAILED_DOCUMENT_REQUEST|ERRORED_DOCUMENT_REQUEST|DNS_FAILURE|NO_FCP|NOT_HTML|INSECURE_DOCUMENT|Unable to process|unreachable|resolve/i;
+
+  class QuotaError extends Error {}
+
+  async function analyze(domain, { force = false } = {}) {
+    domain = cleanDomain(domain);
+    if (!domain) throw new Error('Ogiltig domän');
+    if (!force) { const c = cached(domain); if (c) return c; }
+    const key = getGoogleKey();
+    const q = new URLSearchParams({ url: 'https://' + domain, strategy: 'mobile', locale: 'sv' });
+    for (const cat of ['performance', 'seo', 'accessibility', 'best-practices']) q.append('category', cat);
+    if (key) q.set('key', key);
+    let res;
+    try { res = await fetch('https://www.googleapis.com/pagespeedonline/v5/runPagespeed?' + q); }
+    catch { throw new Error('Kunde inte nå Google PageSpeed (nätverksfel).'); }
+    const json = await res.json().catch(() => ({}));
+    let r;
+    if (res.status === 429) throw new QuotaError(key ? 'Google-kvoten för PageSpeed är slut för idag.' : 'Gratiskvoten utan nyckel är slut. Lägg in en Google API-nyckel under Inställningar.');
+    if (res.status === 400 && /API key not valid|API_KEY_INVALID/i.test(json.error?.message || '')) throw new QuotaError('Google API-nyckeln är ogiltig. Kontrollera den under Inställningar.');
+    if (res.status === 403) throw new QuotaError('Google nekade anropet. Kontrollera att PageSpeed Insights API är aktiverat för nyckeln.');
+    if (!res.ok) {
+      const msg = json.error?.message || res.statusText;
+      if (DOWN_RE.test(msg)) r = { status: 'down', domain, error: msg, analyzedAt: new Date().toISOString() };
+      else throw new Error('PageSpeed: ' + msg);
+    } else r = parsePsi(json, domain);
+    ls.set(LS_PREFIX + domain, { t: Date.now(), r });
+    return r;
+  }
+
+  // Kör flera analyser, högst 2 samtidigt. onEach(domain, result|error)
+  async function analyzeMany(domains, onEach, { force = false } = {}) {
+    const list = [...new Set(domains.map(cleanDomain).filter(Boolean))];
+    let i = 0, stop = null;
+    const worker = async () => {
+      while (i < list.length && !stop) {
+        const d = list[i++];
+        try { onEach(d, await analyze(d, { force })); }
+        catch (e) { if (e instanceof QuotaError) stop = e; onEach(d, null, e); }
+      }
+    };
+    await Promise.all([worker(), worker()]);
+    if (stop) throw stop;
+    return list.length;
+  }
+
+  // Sorteringsvärde: hög = större webbmöjlighet
+  function opportunity(w) {
+    if (!w) return -1;
+    if (!w.own) return w.source === 'ingen e-post' ? -1 : 70;
+    if (w.analysis) return w.analysis.status === 'down' ? 90 : (w.analysis.badScore ?? -1);
+    return -1;
+  }
+
+  return { info, analyze, analyzeMany, cleanDomain, setOverride, getGoogleKey, setGoogleKey, opportunity, confidence, parsePsi, cached };
+})();
+
+</script>
+<script>
 'use strict';
 /* J2 Leadsfinder – frontend (vanilla JS) */
 
@@ -663,6 +855,7 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 function showKeyDialog(msg) {
   $('#keyMsg').innerHTML = msg || '';
   $('#keyInput').value = SCB.getKey();
+  $('#gkeyInput').value = WEB.getGoogleKey();
   $('#keyDialog').classList.remove('hidden');
   $('#keyInput').focus();
 }
@@ -672,6 +865,7 @@ function setupKeyDialog() {
   $('#keyForm').onsubmit = async (e) => {
     e.preventDefault();
     SCB.setKey($('#keyInput').value);
+    WEB.setGoogleKey($('#gkeyInput').value);
     $('#keyDialog').classList.add('hidden');
     if (!state.meta) init();
   };
@@ -720,6 +914,8 @@ async function init() {
   $('#quickFilter').oninput = () => { state.page = 0; applyView(); };
   $('#selectAll').onchange = (e) => { pageRows().forEach((r) => e.target.checked ? state.selected.add(r.peOrgNr) : state.selected.delete(r.peOrgNr)); renderResults(); };
   $('#saveSelected').onclick = saveSelected;
+  $('#analyzeBtn').onclick = analyzeWeb;
+  $('#webFilter').onchange = () => { state.page = 0; applyView(); };
   $('#exportResults').onclick = exportResults;
   $$('#resultTable th[data-sort]').forEach((th) => th.onclick = () => {
     const k = th.dataset.sort;
@@ -731,7 +927,7 @@ async function init() {
   $('#drawer').onclick = (e) => { if (e.target.id === 'drawer') closeDrawer(); };
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawer(); });
   $('#leadFilter').oninput = renderLeads;
-  $('#leadsCsv').onclick = () => download(`mina-leads-${today()}.csv`, SCB.toCsv(state.leads));
+  $('#leadsCsv').onclick = () => download(`mina-leads-${today()}.csv`, SCB.toCsv(state.leads.map(webCsvFields)));
   $('#leadsBackup').onclick = () => download(`j2-leads-backup-${today()}.json`, JSON.stringify(state.leads, null, 2), 'application/json');
   $('#leadsImport').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
@@ -857,7 +1053,7 @@ async function search() {
   setStatus('<span class="spinner"></span>Söker i SCB:s register… (stora urval kan ta en stund)');
   try {
     const r = await api('/api/search', { method: 'POST', body: collectFilters(), progress: (t) => setStatus('<span class="spinner"></span>' + esc(t)) });
-    state.results = r.results;
+    state.results = r.results.map(attachWeb);
     state.selected.clear();
     state.page = 0;
     const fmt = (n) => n.toLocaleString('sv-SE');
@@ -876,7 +1072,12 @@ async function search() {
 function applyView() {
   const q = $('#quickFilter').value.trim().toLowerCase();
   let rows = state.results;
-  if (q) rows = rows.filter((r) => [r.namn, r.juridisktNamn, r.orgNr, r.sniText, r.kommun, r.adress.postOrt, r.epost].join(' ').toLowerCase().includes(q));
+  if (q) rows = rows.filter((r) => [r.namn, r.juridisktNamn, r.orgNr, r.sniText, r.kommun, r.adress.postOrt, r.epost, r.webb?.domain].join(' ').toLowerCase().includes(q));
+  const wf = $('#webFilter').value;
+  if (wf === 'own') rows = rows.filter((r) => r.webb?.own);
+  else if (wf === 'none') rows = rows.filter((r) => r.webb && !r.webb.own && r.webb.source === 'webbmejl');
+  else if (wf === 'analyzed') rows = rows.filter((r) => r.webb?.analysis);
+  else if (wf === 'needs') rows = rows.filter((r) => r.webbSort >= 40);
   const { key, asc } = state.sort;
   rows = [...rows].sort((a, b) => {
     const x = a[key], y = b[key];
@@ -890,6 +1091,83 @@ function applyView() {
 
 const pageRows = () => state.view.slice(state.page * PAGE_SIZE, (state.page + 1) * PAGE_SIZE);
 const scoreClass = (s) => (s >= 60 ? 'hi' : s >= 35 ? 'mid' : 'lo');
+
+// ---------- Webbplats (steg 1–2) ----------
+function attachWeb(r) { r.webb = WEB.info(r); r.webbSort = WEB.opportunity(r.webb); return r; }
+const siteUrl = (d) => 'https://' + d;
+
+function webBadge(w, withLink = true) {
+  if (!w) return '';
+  if (!w.own) {
+    return w.source === 'webbmejl'
+      ? `<span class="wtag hi" title="E-post via ${esc(w.mailDomain || 'webbmejl')}: troligen ingen egen domän eller webbplats">Ingen egen domän</span>`
+      : '<span class="muted">–</span>';
+  }
+  const link = withLink ? `<a href="${esc(siteUrl(w.domain))}" target="_blank" rel="noopener">${esc(w.domain)}</a>` : '';
+  const unsure = w.confidence === 'osäker' ? ' <span class="wtag lo" title="Domänen liknar inte företagsnamnet (kan vara t.ex. redovisningsbyråns). Kontrollera i detaljvyn.">?</span>' : '';
+  const a = w.analysis;
+  if (!a) return `${link}${unsure}<div class="sub">ej analyserad</div>`;
+  if (a.status === 'down') return `${link}${unsure}<div><span class="wtag hi" title="${esc(a.error || '')}">Svarar inte</span></div>`;
+  const cls = a.badScore >= 50 ? 'hi' : a.badScore >= 25 ? 'mid' : 'lo';
+  return `${link}${unsure}<div><span class="wtag ${cls}" title="${esc((a.issues || []).join('\n') || 'Inga större brister')}">Webbbehov ${a.badScore}</span>
+    <span class="sub">mobil ${a.scores.perf ?? '–'}</span></div>`;
+}
+
+function renderAnalysis(a, domain) {
+  if (!domain) return '<p class="muted">Ingen webbplats känd. Googla företaget och skriv in domänen ovan om den finns. Ingen webbplats alls är en tydlig lead.</p>';
+  if (!a) return '<p class="muted">Inte analyserad ännu.</p>';
+  const report = `<a target="_blank" rel="noopener" href="https://pagespeed.web.dev/analysis?url=${encodeURIComponent(siteUrl(domain))}">Fullständig rapport hos Google</a>`;
+  if (a.status === 'down') return `<p><span class="wtag hi">Webbplatsen svarar inte</span></p><p class="muted small">${esc(a.error || '')}</p><p>${report}</p>`;
+  const bar = (label, v) => `<div class="bar"><span>${label}</span><div class="track"><div class="fill ${v == null ? '' : v >= 90 ? 'g' : v >= 50 ? 'o' : 'r'}" style="width:${v ?? 0}%"></div></div><b>${v ?? '–'}</b></div>`;
+  return `
+    <p><span class="wtag ${a.badScore >= 50 ? 'hi' : a.badScore >= 25 ? 'mid' : 'lo'}">Webbbehov ${a.badScore}/100</span>
+      <span class="muted small">analyserad ${esc((a.analyzedAt || '').slice(0, 10))} (mobil)</span></p>
+    ${bar('Prestanda', a.scores.perf)}${bar('SEO', a.scores.seo)}${bar('Tillgänglighet', a.scores.a11y)}${bar('Bästa praxis', a.scores.bp)}
+    ${a.issues?.length ? `<h4>Säljargument</h4><ul class="reasons">${a.issues.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>` : '<p class="muted">Inga större tekniska brister. Fokusera på design, konvertering eller innehåll.</p>'}
+    <p class="small">${a.cms?.length ? `Plattform: <b>${esc(a.cms.join(', '))}</b> · ` : ''}${a.lcp ? `Laddtid huvudinnehåll: ${esc(a.lcp)} · ` : ''}
+      <a target="_blank" rel="noopener" href="${esc(a.finalUrl || siteUrl(domain))}">Öppna sajten</a> · ${report}</p>`;
+}
+
+function refreshWeb(domain) {
+  for (const r of state.results) if (!domain || r.webb?.domain === domain) attachWeb(r);
+}
+
+let analyzing = false;
+async function analyzeWeb() {
+  if (analyzing) return;
+  const pool = state.selected.size ? state.view.filter((r) => state.selected.has(r.peOrgNr)) : pageRows();
+  const domains = [...new Set(pool.filter((r) => r.webb?.own && !r.webb.analysis).map((r) => r.webb.domain))];
+  const MAX = 40;
+  if (!domains.length) { setStatus(`Inga oanalyserade webbplatser bland ${state.selected.size ? 'de markerade' : 'raderna på den här sidan'}.`); return; }
+  const list = domains.slice(0, MAX);
+  analyzing = true;
+  $('#analyzeBtn').disabled = true;
+  let done = 0, failed = 0;
+  const msg = () => `<span class="spinner"></span>Analyserar webbplatser med Google PageSpeed… ${done} av ${list.length} klara (ca 15–30 s per sajt, två åt gången)`;
+  setStatus(msg());
+  try {
+    await WEB.analyzeMany(list, (d, res, err) => {
+      done++; if (err) failed++;
+      refreshWeb(d);
+      setStatus(msg());
+      renderResults();
+    });
+    setStatus(`Klart: ${list.length - failed} webbplatser analyserade${failed ? `, ${failed} misslyckades` : ''}.${domains.length > MAX ? ` Max ${MAX} per omgång, klicka igen för fler.` : ''} Sortera på kolumnen <b>Webb</b> för att se de största behoven.`);
+  } catch (e) {
+    setStatus(`<span class="error">${esc(e.message)}</span>`);
+    if (!WEB.getGoogleKey()) showKeyDialog(`<span class="error">${esc(e.message)}</span>`);
+  } finally {
+    analyzing = false;
+    $('#analyzeBtn').disabled = false;
+    applyView();
+  }
+}
+
+const webCsvFields = (r) => {
+  const w = WEB.info(r), a = w.analysis;
+  return { ...r, webbDoman: w.domain, webbBehov: !w.own ? (w.source === 'webbmejl' ? 'ingen egen domän' : '') : a ? (a.status === 'down' ? 'svarar inte' : a.badScore) : '',
+    mobilPrestanda: a?.scores?.perf ?? '', webbProblem: (a?.issues || []).join(', ') };
+};
 
 function contactCell(r) {
   const parts = [];
@@ -911,9 +1189,10 @@ function renderResults() {
       <td>${esc(r.omsattningsKlass)}</td>
       <td>${esc(r.adress.postOrt || r.kommun)}<div class="sub">${esc(r.kommun)}</div></td>
       <td>${contactCell(r)}</td>
+      <td class="webcell">${webBadge(r.webb)}</td>
       <td>${esc(r.startDat)}</td>
       <td><button class="ghost small" data-save="${r.peOrgNr}" ${r.saved ? 'disabled' : ''}>${r.saved ? '✓' : 'Spara'}</button></td>
-    </tr>`).join('') || `<tr><td colspan="10" class="muted">Inga resultat.</td></tr>`;
+    </tr>`).join('') || `<tr><td colspan="11" class="muted">Inga resultat.</td></tr>`;
 
   $$('#resultTable [data-id]').forEach((c) => c.onchange = () => { c.checked ? state.selected.add(c.dataset.id) : state.selected.delete(c.dataset.id); updateButtons(); });
   $$('#resultTable [data-open]').forEach((n) => n.onclick = () => openCompany(n.dataset.open));
@@ -932,6 +1211,8 @@ function updateButtons() {
   $('#saveSelected').disabled = state.selected.size === 0;
   $('#saveSelected').textContent = state.selected.size ? `Spara markerade (${state.selected.size})` : 'Spara markerade';
   $('#exportResults').disabled = state.view.length === 0;
+  $('#analyzeBtn').disabled = analyzing || state.view.length === 0;
+  $('#analyzeBtn').textContent = state.selected.size ? `Analysera webb (${state.selected.size})` : 'Analysera webb (sidan)';
 }
 
 async function saveSelected() {
@@ -942,7 +1223,7 @@ async function saveSelected() {
 
 async function saveLeads(rows) {
   if (!rows.length) return;
-  const payload = rows.map(({ saved, ...r }) => r);
+  const payload = rows.map(({ saved, webb, webbSort, ...r }) => ({ ...r, ...(webb?.own && webb.confidence === 'hög' && !r.webbplats ? { webbplats: webb.domain } : {}) }));
   await api('/api/leads', { method: 'POST', body: payload });
   rows.forEach((r) => (r.saved = true));
   await loadLeads();
@@ -950,7 +1231,7 @@ async function saveLeads(rows) {
 }
 
 function exportResults() {
-  download(`leads-${today()}.csv`, SCB.toCsv(state.view));
+  download(`leads-${today()}.csv`, SCB.toCsv(state.view.map(webCsvFields)));
 }
 
 // ---------- Detaljvy ----------
@@ -961,6 +1242,8 @@ async function openCompany(id) {
     const { company: c, arbetsstallen } = await api('/api/company/' + id);
     const q = encodeURIComponent(`${c.namn} ${c.adress.postOrt || ''}`);
     const aes = (arbetsstallen || []).filter((a) => a.aeStat !== 9);
+    const savedLead = state.leads.find((l) => l.peOrgNr === c.peOrgNr);
+    const cw = WEB.info({ ...c, webbplats: savedLead?.webbplats });
     $('#drawerBody').innerHTML = `
       <h2>${esc(c.namn)}</h2>
       <div class="muted">${esc(c.juridisktNamn !== c.namn ? c.juridisktNamn + ' · ' : '')}${esc(c.orgNr)} · ${esc(c.jurform)}</div>
@@ -985,12 +1268,45 @@ async function openCompany(id) {
         <div>Startdatum</div><div>${esc(c.startDat)}</div>
         <div>Arbetsställen</div><div>${c.aeAnt ?? '–'}</div>
       </div>
+      <h3>Webbplats</h3>
+      <form id="dWebForm" class="webrow">
+        <input id="dDomain" value="${esc(cw.domain)}" placeholder="foretaget.se (tomt = ingen webbplats)" />
+        <button class="primary" id="dAnalyze">Analysera</button>
+      </form>
+      <div class="muted small">${cw.source === 'e-post' ? `Hittad via e-postadressen (säkerhet: ${esc(cw.confidence)}).` : cw.source === 'webbmejl' ? `E-post via ${esc(cw.mailDomain || 'webbmejl')}: ingen egen domän hittad.` : cw.source === 'manuell' ? 'Inskriven manuellt.' : cw.source === 'sparad' ? 'Från sparat lead.' : 'Ingen e-post i registret.'}</div>
+      <div id="dWeb">${renderAnalysis(cw.analysis, cw.domain)}</div>
       ${aes.length ? `<h3>Aktiva arbetsställen</h3>${aes.slice(0, 30).map((a) => `
         <div class="ae"><b>${esc(a.ben || '')}</b> ${esc(a.postAdress?.gatuAdress || '')}, ${esc(a.postAdress?.postOrt || '')}
         ${a.tel ? `<br>☎ ${esc(a.tel)}` : ''}${a.epost ? ` · ✉ ${esc(a.epost)}` : ''}</div>`).join('')}` : ''}
     `;
     const s = $('#drawerSave');
-    if (s) s.onclick = async () => { await saveLeads([state.results.find((r) => r.peOrgNr === c.peOrgNr) || c]); openCompany(id); };
+    if (s) s.onclick = async () => { await saveLeads([state.results.find((r) => r.peOrgNr === c.peOrgNr) || attachWeb(c)]); openCompany(id); };
+    $('#dWebForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const raw = $('#dDomain').value.trim();
+      const d = WEB.cleanDomain(raw);
+      if (raw && !d) { $('#dWeb').innerHTML = '<p class="error">Skriv en domän, t.ex. foretaget.se</p>'; return; }
+      if (d !== cw.domain) WEB.setOverride(c.peOrgNr, d);
+      if (savedLead && d !== WEB.cleanDomain(savedLead.webbplats)) {
+        await api('/api/leads/' + c.peOrgNr, { method: 'PATCH', body: { webbplats: d } });
+        savedLead.webbplats = d;
+      }
+      refreshWeb();
+      if (!d) { $('#dWeb').innerHTML = renderAnalysis(null, ''); applyView(); renderLeads(); return; }
+      const btn = $('#dAnalyze');
+      btn.disabled = true;
+      $('#dWeb').innerHTML = '<p><span class="spinner"></span>Analyserar med Google PageSpeed (15–30 s)…</p>';
+      try {
+        const res = await WEB.analyze(d, { force: true });
+        $('#dWeb').innerHTML = renderAnalysis(res, d);
+      } catch (err) {
+        $('#dWeb').innerHTML = `<p class="error">${esc(err.message)}</p>`;
+        if (!WEB.getGoogleKey()) showKeyDialog(`<span class="error">${esc(err.message)}</span>`);
+      } finally {
+        btn.disabled = false;
+        refreshWeb(d); applyView(); renderLeads();
+      }
+    };
   } catch (e) {
     $('#drawerBody').innerHTML = `<p class="error">${esc(e.message)}</p>`;
   }
@@ -1027,7 +1343,8 @@ function renderLeads() {
       <td>${contactCell(l)}</td>
       <td><select data-f="status">${STATUSES.map((s) => `<option ${s === l.status ? 'selected' : ''}>${s}</option>`).join('')}</select></td>
       <td><input data-f="webbplats" placeholder="https://…" value="${esc(l.webbplats || '')}">
-          ${l.webbplats ? `<a target="_blank" rel="noopener" href="${esc(/^https?:/.test(l.webbplats) ? l.webbplats : 'https://' + l.webbplats)}">öppna</a>` : ''}</td>
+          ${l.webbplats ? `<a target="_blank" rel="noopener" href="${esc(/^https?:/.test(l.webbplats) ? l.webbplats : 'https://' + l.webbplats)}">öppna</a>` : ''}
+          <div class="webcell">${webBadge(WEB.info(l), false)}</div></td>
       <td><textarea data-f="anteckningar" placeholder="Anteckningar…">${esc(l.anteckningar || '')}</textarea></td>
       <td><button class="ghost" data-del="${l.peOrgNr}" title="Ta bort">🗑</button></td>
     </tr>`).join('') || `<tr><td colspan="9" class="muted">Inga sparade leads ännu. Sök och klicka "Spara".</td></tr>`;

@@ -6,7 +6,15 @@
   <title>J2 Digital – Leadsfinder</title>
   <style>
 /*CSS*/
-.modal{justify-content:center;align-items:center}.dialog{background:#fff;border-radius:12px;padding:22px;width:min(460px,92vw)}.dialog h2{margin:0 0 8px}.dialog .actions{position:static}
+.modal{justify-content:center;align-items:center}.dialog{background:#fff;border-radius:12px;padding:22px;width:min(460px,92vw)}.dialog h2{margin:0 0 8px}.dialog .actions{position:static}.dialog .lbl{display:block;font-weight:600;margin:10px 0 5px}
+.wtag{display:inline-block;font-size:11px;font-weight:600;border-radius:4px;padding:1px 6px;margin-top:2px;white-space:nowrap}
+.wtag.hi{background:#fde8e8;color:#c53030}.wtag.mid{background:#fdf2dc;color:#b7791f}.wtag.lo{background:#eef0f3;color:#6b7684}
+.webcell{max-width:190px;overflow-wrap:anywhere}
+.webrow{display:flex;gap:8px;margin:6px 0}.webrow input{flex:1}
+.bar{display:grid;grid-template-columns:110px 1fr 34px;gap:8px;align-items:center;margin:5px 0;font-size:13px}
+.bar .track{background:#eef0f3;border-radius:4px;height:8px;overflow:hidden}.bar .fill{height:100%}
+.bar .fill.g{background:#188a4a}.bar .fill.o{background:#d69e2e}.bar .fill.r{background:#c53030}.bar b{text-align:right}
+.drawer h4{margin:12px 0 4px}
 </style>
 </head>
 <body>
@@ -17,7 +25,7 @@
       <button class="tab" data-view="leads">Mina leads <span id="leadCount" class="pill">0</span></button>
     </nav>
     <div id="updated" class="muted small"></div>
-    <button id="keyBtn" class="ghost">API-nyckel</button>
+    <button id="keyBtn" class="ghost">Inställningar</button>
   </header>
 
   <main>
@@ -106,6 +114,14 @@
           <div id="status" class="muted">Välj filter till vänster och klicka <b>Sök leads</b>.</div>
           <div class="resultactions">
             <input id="quickFilter" placeholder="Filtrera i resultatet…" />
+            <select id="webFilter" title="Filtrera på webbplats">
+              <option value="">Webb: alla</option>
+              <option value="needs">Stort webbbehov (40+)</option>
+              <option value="none">Ingen egen domän</option>
+              <option value="own">Har egen domän</option>
+              <option value="analyzed">Analyserade</option>
+            </select>
+            <button id="analyzeBtn" class="ghost" disabled title="Analysera webbplatsen för markerade rader, eller raderna på den här sidan">Analysera webb (sidan)</button>
             <button id="saveSelected" class="ghost" disabled>Spara markerade</button>
             <button id="exportResults" class="ghost" disabled>Exportera CSV</button>
           </div>
@@ -122,6 +138,7 @@
                 <th data-sort="omsKl">Omsättning</th>
                 <th data-sort="kommun">Ort</th>
                 <th>Kontakt</th>
+                <th data-sort="webbSort" title="Webbbehov: högre = större förbättringsbehov">Webb</th>
                 <th data-sort="startDat">Start</th>
                 <th></th>
               </tr>
@@ -165,10 +182,14 @@
 
   <div id="keyDialog" class="drawer modal hidden">
     <form id="keyForm" class="dialog">
-      <h2>API-nyckel till SCB</h2>
+      <h2>Inställningar</h2>
+      <label class="lbl" for="keyInput">API-nyckel till SCB (krävs)</label>
       <p id="keyMsg"></p>
       <input id="keyInput" type="password" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off" required />
-      <p class="muted small">Nyckeln sparas bara i den här webbläsaren och skickas endast till apiafr.scb.se. Ansök om nyckel hos SCB (allmänna företagsregistret).</p>
+      <p class="muted small">Skickas endast till apiafr.scb.se. Ansök om nyckel hos SCB (allmänna företagsregistret).</p>
+      <label class="lbl" for="gkeyInput">Google API-nyckel för webbanalys (valfri men behövs i praktiken)</label>
+      <input id="gkeyInput" type="password" placeholder="AIza…" autocomplete="off" />
+      <p class="muted small">Gratis: skapa ett projekt i Google Cloud Console, aktivera <b>PageSpeed Insights API</b> och skapa en API-nyckel (ca 25 000 analyser/dag). Begränsa gärna nyckeln till PageSpeed Insights API och er webbadress. Skickas endast till googleapis.com. Båda nycklarna sparas bara i den här webbläsaren.</p>
       <div class="actions"><button type="submit" class="primary">Spara</button><button type="button" id="keyCancel" class="ghost">Avbryt</button></div>
     </form>
   </div>
@@ -180,6 +201,9 @@
   </footer>
   <script>
 /*BACKEND*/
+</script>
+<script>
+/*WEB*/
 </script>
 <script>
 /*APP*/

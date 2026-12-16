@@ -6,6 +6,13 @@ En liten webbapp för att hitta potentiella kunder till J2 Digital i **SCB:s all
 
 Öppna `j2-leadsfinder.html` i en webbläsare (dubbelklicka), eller lägg upp filen på valfritt webbhotell. Ange API-nyckeln när sidan frågar. Nyckeln och sparade leads lagras bara i den webbläsaren, så använd **Mina leads → Backup/Importera** för att flytta dem mellan datorer. Bygg om filen efter ändringar med `python3 web/build.py`.
 
+## Webbanalys (bara i webbsidan)
+
+- **Steg 1, hitta webbplatsen:** domänen hämtas från företagets e-postadress (`info@foretaget.se` ger `foretaget.se`). Gmail, Hotmail, Telia och liknande räknas som **Ingen egen domän**, vilket i sig är en signal. Ett **?** betyder att domänen inte liknar företagsnamnet, t.ex. för att den tillhör redovisningsbyrån. Kontrollera den i detaljvyn, där du också kan skriva in eller rätta domänen.
+- **Steg 2, analysera:** knappen **Analysera webb** kör Google PageSpeed Insights (mobil) på markerade rader, eller på raderna på den aktuella sidan (max 40 per omgång). Resultatet blir ett **webbbehov 0–100** (högre betyder större förbättringsbehov) med säljargument: långsam mobil, ingen HTTPS, inte mobilanpassad, svag SEO, brister i tillgänglighet, saknad metabeskrivning och CMS (t.ex. WordPress). En sajt som inte svarar markeras **Svarar inte**.
+- **Google API-nyckel:** gratis via Google Cloud Console. Aktivera *PageSpeed Insights API*, skapa en nyckel och klistra in den under **Inställningar**. Utan nyckel tar den delade gratiskvoten snabbt slut.
+- Analyser cachas i webbläsaren i 14 dagar. Domän, webbbehov och problem följer med i CSV-exporten.
+
 ## Alternativ: med Node-server
 
 Kräver Node.js 18 eller senare. Inga paket behöver installeras.
