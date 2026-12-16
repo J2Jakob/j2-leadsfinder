@@ -15,6 +15,8 @@
 .bar .track{background:#eef0f3;border-radius:4px;height:8px;overflow:hidden}.bar .fill{height:100%}
 .bar .fill.g{background:#188a4a}.bar .fill.o{background:#d69e2e}.bar .fill.r{background:#c53030}.bar b{text-align:right}
 .drawer h4{margin:12px 0 4px}
+.tag.job{background:#e6f0ff;color:#2f5bea;text-decoration:none;margin:3px 0 0;display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jobsearch{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}.jobsearch button{width:100%;margin-bottom:6px}
 </style>
 </head>
 <body>
@@ -107,6 +109,10 @@
           <button id="searchBtn" class="primary">Sök leads</button>
           <button id="resetBtn" class="ghost">Rensa</button>
         </div>
+        <div class="jobsearch">
+          <button id="jobSearchBtn" class="ghost">Sök via jobbannonser</button>
+          <div class="muted small">Företag som just nu annonserar i Platsbanken efter marknadsföring, digitalt/sociala medier eller webb/e-handel. Använder län/kommun och övriga filter ovan.</div>
+        </div>
       </aside>
 
       <div class="results">
@@ -114,8 +120,9 @@
           <div id="status" class="muted">Välj filter till vänster och klicka <b>Sök leads</b>.</div>
           <div class="resultactions">
             <input id="quickFilter" placeholder="Filtrera i resultatet…" />
-            <select id="webFilter" title="Filtrera på webbplats">
-              <option value="">Webb: alla</option>
+            <select id="webFilter" title="Filtrera på signaler: webbplats och jobbannonser">
+              <option value="">Signal: alla</option>
+              <option value="jobs">Söker digital kompetens nu</option>
               <option value="needs">Stort webbbehov (40+)</option>
               <option value="none">Ingen egen domän</option>
               <option value="own">Har egen domän</option>
@@ -204,6 +211,9 @@
 </script>
 <script>
 /*WEB*/
+</script>
+<script>
+/*JOBS*/
 </script>
 <script>
 /*APP*/

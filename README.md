@@ -13,6 +13,15 @@ En liten webbapp för att hitta potentiella kunder till J2 Digital i **SCB:s all
 - **Google API-nyckel:** gratis via Google Cloud Console. Aktivera *PageSpeed Insights API*, skapa en nyckel och klistra in den under **Inställningar**. Utan nyckel tar den delade gratiskvoten snabbt slut.
 - Analyser cachas i webbläsaren i 14 dagar. Domän, webbbehov och problem följer med i CSV-exporten.
 
+## Jobbannonser (bara i webbsidan)
+
+Data hämtas från Arbetsförmedlingens öppna annons-API (JobTech JobSearch). Ingen nyckel behövs.
+
+- **Signal i resultatet:** efter varje sökning matchas företagen (via organisationsnummer) mot aktuella annonser inom marknadsföring, digitalt/sociala medier och webb/e-handel. Träffar får taggen **Söker: …** och +15 i leadspoäng. Filtrera med **Signal → Söker digital kompetens nu**.
+- **Sök via jobbannonser:** knappen under sökknappen listar företag i valt län eller vald kommun (eller hela Sverige) som annonserar efter sådan kompetens just nu. Övriga filter (bransch, storlek m.m.) gäller också. Rekryterings- och bemanningsföretag (SNI 78) räknas bort, men konsult- och IT-bolag kan vara konkurrenter, så filtrera på bransch vid behov.
+- **Detaljvyn** visar företagets alla aktuella annonser i Platsbanken.
+- Sökorden och kategorierna finns i `CATS` i `web/jobs.js`. Annonserna cachas i 6 timmar.
+
 ## Alternativ: med Node-server
 
 Kräver Node.js 18 eller senare. Inga paket behöver installeras.

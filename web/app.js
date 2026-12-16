@@ -20,6 +20,7 @@ const state = {
   selected: new Set(),
   leads: [],
   stage: 'Alla',
+  jobIdx: null,
 };
 
 const isoDaysAgo = (d) => new Date(Date.now() - d * 86400000).toISOString().slice(0, 10);
@@ -111,6 +112,7 @@ async function init() {
   $('#selectAll').onchange = (e) => { pageRows().forEach((r) => e.target.checked ? state.selected.add(r.peOrgNr) : state.selected.delete(r.peOrgNr)); renderResults(); };
   $('#saveSelected').onclick = saveSelected;
   $('#analyzeBtn').onclick = analyzeWeb;
+  $('#jobSearchBtn').onclick = searchByJobs;
   $('#webFilter').onchange = () => { state.page = 0; applyView(); };
   $('#exportResults').onclick = exportResults;
   $$('#resultTable th[data-sort]').forEach((th) => th.onclick = () => {
@@ -249,7 +251,7 @@ async function search() {
   setStatus('<span class="spinner"></span>Söker i SCB:s register… (stora urval kan ta en stund)');
   try {
     const r = await api('/api/search', { method: 'POST', body: collectFilters(), progress: (t) => setStatus('<span class="spinner"></span>' + esc(t)) });
-    state.results = r.results.map(attachWeb);
+    state.results = r.results.map((x) => attachJobs(attachWeb(x)));
     state.selected.clear();
     state.page = 0;
     const fmt = (n) => n.toLocaleString('sv-SE');
@@ -257,6 +259,7 @@ async function search() {
     if (r.truncated) msg += ` <span class="error">Urvalet var för stort, så bara en del gicks igenom. Lägg till fler filter (t.ex. kommun eller bransch) eller höj max poster.</span>`;
     setStatus(msg);
     applyView();
+    await matchJobs(msg);
   } catch (e) {
     setStatus(`<span class="error">${esc(e.message)}</span>`);
     if (e.status === 401 || e.status === 403) showKeyDialog(`<span class="error">${esc(e.message)}</span>`);
@@ -274,6 +277,7 @@ function applyView() {
   else if (wf === 'none') rows = rows.filter((r) => r.webb && !r.webb.own && r.webb.source === 'webbmejl');
   else if (wf === 'analyzed') rows = rows.filter((r) => r.webb?.analysis);
   else if (wf === 'needs') rows = rows.filter((r) => r.webbSort >= 40);
+  else if (wf === 'jobs') rows = rows.filter((r) => r.jobb?.length);
   const { key, asc } = state.sort;
   rows = [...rows].sort((a, b) => {
     const x = a[key], y = b[key];
@@ -287,6 +291,83 @@ function applyView() {
 
 const pageRows = () => state.view.slice(state.page * PAGE_SIZE, (state.page + 1) * PAGE_SIZE);
 const scoreClass = (s) => (s >= 60 ? 'hi' : s >= 35 ? 'mid' : 'lo');
+
+// ---------- Jobbannonser (steg 3) ----------
+function attachJobs(r) {
+  if (r.baseScore == null) { r.baseScore = r.score; r.baseReasons = r.reasons; }
+  const ads = (state.jobIdx && state.jobIdx.get(r.orgNr)) || [];
+  r.jobb = ads.map((x) => ({ headline: x.headline, url: x.url, publicerad: x.publicerad, ort: x.ort, cats: x.cats }));
+  r.jobbannonser = ads.map((x) => x.headline).join(' | ');
+  if (ads.length) {
+    const cats = [...new Set(ads.flatMap((x) => x.cats))].map((c) => JOBS.catLabel(c).toLowerCase()).join(', ');
+    r.score = Math.min(100, r.baseScore + 15);
+    r.reasons = [...r.baseReasons, `Annonserar just nu inom ${cats} (+15)`];
+  } else { r.score = r.baseScore; r.reasons = r.baseReasons; }
+  return r;
+}
+
+function jobTag(r) {
+  const ads = r.jobb || [];
+  if (!ads.length) return '';
+  const first = ads[0].headline.length > 42 ? ads[0].headline.slice(0, 40) + '…' : ads[0].headline;
+  return `<div><a class="tag job" href="${esc(ads[0].url)}" target="_blank" rel="noopener" title="${esc(ads.map((x) => `${x.headline} (${x.publicerad})`).join('\n'))}">Söker: ${esc(first)}${ads.length > 1 ? ` +${ads.length - 1}` : ''}</a></div>`;
+}
+
+async function matchJobs(baseMsg) {
+  try {
+    const ads = await JOBS.load((t) => setStatus(baseMsg + ` <span class="muted"><span class="spinner"></span>${esc(t)}</span>`));
+    state.jobIdx = JOBS.index(ads);
+    state.results.forEach(attachJobs);
+    const n = state.results.filter((r) => r.jobb.length).length;
+    setStatus(baseMsg + (n ? ` <b>${n}</b> av dem annonserar just nu efter marknadsföring, digitalt eller webb (filtret <b>Signal → Söker digital kompetens</b>).` : ' Ingen av dem annonserar just nu efter digital kompetens.'));
+    applyView();
+  } catch (e) {
+    setStatus(baseMsg + ` <span class="muted">(Jobbannonser kunde inte hämtas: ${esc(e.message)})</span>`);
+  }
+}
+
+async function searchByJobs() {
+  const btn = $('#jobSearchBtn');
+  btn.disabled = true; $('#searchBtn').disabled = true;
+  const prog = (t) => setStatus('<span class="spinner"></span>' + esc(t));
+  try {
+    const ads = await JOBS.load(prog);
+    let sel = ads;
+    if (state.kommun.length) sel = sel.filter((x) => state.kommun.includes(x.kommun));
+    else if (state.lan.length) sel = sel.filter((x) => state.lan.includes(x.lan));
+    const all = [...new Set(sel.map((x) => x.orgnr))].filter((nr) => /^\d{10}$/.test(nr));
+    const MAX = 150;
+    const orgnrs = all.slice(0, MAX);
+    if (!orgnrs.length) { setStatus('Inga aktuella annonser inom marknadsföring, digitalt eller webb i det valda området.'); return; }
+    const r = await api('/api/companies', { method: 'POST', body: { orgnrs, filters: collectFilters() }, progress: prog });
+    state.jobIdx = JOBS.index(ads);
+    state.results = r.results.map((x) => attachJobs(attachWeb(x)));
+    state.selected.clear(); state.page = 0;
+    const geo = state.kommun.length ? ' i valda kommuner' : state.lan.length ? ' i valda län' : ' i hela Sverige';
+    setStatus(`<b>${r.matched}</b> företag${geo} annonserar just nu efter marknadsföring, digitalt eller webb. ${all.length} arbetsgivare hade sådana annonser; rekryteringsföretag och företag som inte matchar dina övriga filter är borträknade.${all.length > MAX ? ` <span class="error">Bara de första ${MAX} kontrollerades. Välj län eller kommun för att snäva in.</span>` : ''}`);
+    applyView();
+  } catch (e) {
+    setStatus(`<span class="error">${esc(e.message)}</span>`);
+  } finally {
+    btn.disabled = false; $('#searchBtn').disabled = false;
+  }
+}
+
+async function loadEmployerAds(orgnr) {
+  const box = $('#dJobs');
+  if (!box) return;
+  try {
+    const ads = await JOBS.employerAds(orgnr);
+    const digital = new Set(((state.jobIdx && state.jobIdx.get(orgnr)) || []).map((x) => x.id));
+    box.innerHTML = ads.length
+      ? `<p class="muted small">${ads.length} aktuella annonser i Platsbanken. Rekrytering tyder på tillväxt.</p>` + ads.map((x) => `
+        <div class="ae"><a href="${esc(x.url)}" target="_blank" rel="noopener"><b>${esc(x.headline)}</b></a>${digital.has(x.id) ? ' <span class="tag job">digital kompetens</span>' : ''}
+        <div class="sub">${esc(x.yrke)}${x.ort ? ' · ' + esc(x.ort) : ''} · publicerad ${esc(x.publicerad)}${x.sista ? ' · sista ansökan ' + esc(x.sista) : ''}</div></div>`).join('')
+      : '<p class="muted">Inga aktuella annonser i Platsbanken.</p>';
+  } catch (e) {
+    box.innerHTML = `<p class="muted">${esc(e.message)}</p>`;
+  }
+}
 
 // ---------- Webbplats (steg 1–2) ----------
 function attachWeb(r) { r.webb = WEB.info(r); r.webbSort = WEB.opportunity(r.webb); return r; }
@@ -379,7 +460,7 @@ function renderResults() {
       <td><input type="checkbox" data-id="${r.peOrgNr}" ${state.selected.has(r.peOrgNr) ? 'checked' : ''}></td>
       <td><span class="score ${scoreClass(r.score)}" title="${esc(r.reasons.join('\n'))}">${r.score}</span></td>
       <td><span class="name" data-open="${r.peOrgNr}">${esc(r.namn)}</span>${r.saved ? '<span class="tag ok">sparad</span>' : ''}
-          <div class="sub">${esc(r.orgNr)} · ${esc(r.jurform)}</div></td>
+          <div class="sub">${esc(r.orgNr)} · ${esc(r.jurform)}</div>${jobTag(r)}</td>
       <td>${esc(r.sniText)}<div class="sub">${esc(r.sni)}</div></td>
       <td>${esc(r.anstalldaKlass.replace(' anställda', ''))}</td>
       <td>${esc(r.omsattningsKlass)}</td>
@@ -419,7 +500,7 @@ async function saveSelected() {
 
 async function saveLeads(rows) {
   if (!rows.length) return;
-  const payload = rows.map(({ saved, webb, webbSort, ...r }) => ({ ...r, ...(webb?.own && webb.confidence === 'hög' && !r.webbplats ? { webbplats: webb.domain } : {}) }));
+  const payload = rows.map(({ saved, webb, webbSort, baseScore, baseReasons, ...r }) => ({ ...r, ...(webb?.own && webb.confidence === 'hög' && !r.webbplats ? { webbplats: webb.domain } : {}) }));
   await api('/api/leads', { method: 'POST', body: payload });
   rows.forEach((r) => (r.saved = true));
   await loadLeads();
@@ -471,10 +552,13 @@ async function openCompany(id) {
       </form>
       <div class="muted small">${cw.source === 'e-post' ? `Hittad via e-postadressen (säkerhet: ${esc(cw.confidence)}).` : cw.source === 'webbmejl' ? `E-post via ${esc(cw.mailDomain || 'webbmejl')}: ingen egen domän hittad.` : cw.source === 'manuell' ? 'Inskriven manuellt.' : cw.source === 'sparad' ? 'Från sparat lead.' : 'Ingen e-post i registret.'}</div>
       <div id="dWeb">${renderAnalysis(cw.analysis, cw.domain)}</div>
+      <h3>Jobbannonser</h3>
+      <div id="dJobs"><p class="muted"><span class="spinner"></span>Hämtar från Platsbanken…</p></div>
       ${aes.length ? `<h3>Aktiva arbetsställen</h3>${aes.slice(0, 30).map((a) => `
         <div class="ae"><b>${esc(a.ben || '')}</b> ${esc(a.postAdress?.gatuAdress || '')}, ${esc(a.postAdress?.postOrt || '')}
         ${a.tel ? `<br>☎ ${esc(a.tel)}` : ''}${a.epost ? ` · ✉ ${esc(a.epost)}` : ''}</div>`).join('')}` : ''}
     `;
+    loadEmployerAds(c.orgNr);
     const s = $('#drawerSave');
     if (s) s.onclick = async () => { await saveLeads([state.results.find((r) => r.peOrgNr === c.peOrgNr) || attachWeb(c)]); openCompany(id); };
     $('#dWebForm').onsubmit = async (e) => {
@@ -532,7 +616,7 @@ function renderLeads() {
   $('#leadTable tbody').innerHTML = rows.map((l) => `
     <tr data-id="${l.peOrgNr}">
       <td><span class="score ${scoreClass(l.score)}">${l.score ?? ''}</span></td>
-      <td><span class="name" data-open="${l.peOrgNr}">${esc(l.namn)}</span><div class="sub">${esc(l.orgNr)}</div>
+      <td><span class="name" data-open="${l.peOrgNr}">${esc(l.namn)}</span><div class="sub">${esc(l.orgNr)}</div>${jobTag(l)}
           <input data-f="kontaktperson" placeholder="Kontaktperson" value="${esc(l.kontaktperson || '')}"></td>
       <td>${esc(l.sniText)}<div class="sub">${esc(l.anstalldaKlass || '')}</div></td>
       <td>${esc(l.adress?.postOrt || l.kommun || '')}</td>

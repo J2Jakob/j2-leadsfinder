@@ -219,6 +219,28 @@ const SCB = (() => {
       scanned, truncated, matched: out.length, results: out, ms: Date.now() - t0 };
   }
 
+  // Hämta en lista företag via organisationsnummer (t.ex. från jobbannonser) och filtrera lokalt.
+  async function runByOrgnrs(orgnrs, filters, progress) {
+    const t0 = Date.now();
+    const meta = await getMeta();
+    const n = normalizeFilters(filters, meta);
+    n.kommun = []; n.lan = []; // geografi filtreras redan på annonsens arbetsplats
+    const leads = loadLeads();
+    const out = [];
+    let i = 0;
+    for (const nr of orgnrs) {
+      i++;
+      progress && progress(`Hämtar företagen från SCB… ${i} av ${orgnrs.length}`);
+      const je = await scb(`/juridiskaenheter/16${nr}/full`).catch((e) => { if (e.status === 429) throw e; return null; });
+      const rec = je && (je.jes ? je.jes[0] : je);
+      if (!rec || !matches(rec, n)) continue;
+      if ((rec.naringsgrenar || []).some((x) => x.rangordning === 1 && String(x.naringsgren).startsWith('78'))) continue; // bemanning/rekrytering
+      out.push(enrich(rec, meta, leads));
+    }
+    out.sort((a, b) => b.score - a.score);
+    return { strategy: { dimension: 'jobbannonser', candidates: orgnrs.length }, scanned: orgnrs.length, truncated: false, matched: out.length, results: out, ms: Date.now() - t0 };
+  }
+
   // ---- poäng ----
   function scoreLead(je) {
     const reasons = []; let s = 0;
@@ -265,7 +287,7 @@ const SCB = (() => {
 
   function toCsv(rows) {
     const cols = ['namn', 'orgNr', 'score', 'status', 'sni', 'sniText', 'anstalldaKlass', 'omsattningsKlass', 'kommun', 'lan',
-      'gatuAdress', 'postNr', 'postOrt', 'tel', 'epost', 'telefonSparr', 'startDat', 'webbplats', 'webbDoman', 'webbBehov', 'mobilPrestanda', 'webbProblem', 'kontaktperson', 'anteckningar'];
+      'gatuAdress', 'postNr', 'postOrt', 'tel', 'epost', 'telefonSparr', 'startDat', 'jobbannonser', 'webbplats', 'webbDoman', 'webbBehov', 'mobilPrestanda', 'webbProblem', 'kontaktperson', 'anteckningar'];
     const esc = (v) => { const s = v == null ? '' : String(v); return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     const lines = [cols.join(';')];
     for (const r of rows) {
@@ -282,6 +304,7 @@ const SCB = (() => {
     let m;
     if (p === '/api/meta') return getMeta();
     if (p === '/api/search') return runSearch(body, opts.progress);
+    if (p === '/api/companies') return runByOrgnrs(body.orgnrs || [], body.filters || {}, opts.progress);
     if ((m = p.match(/^\/api\/company\/(\d{10,12})$/))) {
       const meta = await getMeta();
       const id = m[1].length === 10 ? '16' + m[1] : m[1];
