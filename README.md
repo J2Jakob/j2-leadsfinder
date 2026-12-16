@@ -18,7 +18,7 @@ En liten webbapp för att hitta potentiella kunder till J2 Digital i **SCB:s all
 Data hämtas från Arbetsförmedlingens öppna annons-API (JobTech JobSearch). Ingen nyckel behövs.
 
 - **Signal i resultatet:** efter varje sökning matchas företagen (via organisationsnummer) mot aktuella annonser inom marknadsföring, digitalt/sociala medier och webb/e-handel. Träffar får taggen **Söker: …** och +15 i leadspoäng. Filtrera med **Signal → Söker digital kompetens nu**.
-- **Sök via jobbannonser:** knappen under sökknappen listar företag i valt län eller vald kommun (eller hela Sverige) som annonserar efter sådan kompetens just nu. Övriga filter (bransch, storlek m.m.) gäller också. Rekryterings- och bemanningsföretag (SNI 78) räknas bort, men konsult- och IT-bolag kan vara konkurrenter, så filtrera på bransch vid behov.
+- **Inställningar i filterpanelen:** under **Jobbannonser** väljer du läge (Använd inte / Visa som signal / Bara företag som annonserar nu), annonsområden (marknadsföring, digitalt, webb, grafisk design, sälj) och egna sökord som söks i hela annonstexten, t.ex. *Fortnox*. I läget *Bara företag som annonserar nu* utgår sökningen från annonserna i valt län eller vald kommun. Övriga filter gäller också. Rekryterings- och bemanningsföretag (SNI 78) räknas bort, men konsult- och IT-bolag kan vara konkurrenter, så filtrera på bransch vid behov.
 - **Detaljvyn** visar företagets alla aktuella annonser i Platsbanken.
 - Sökorden och kategorierna finns i `CATS` i `web/jobs.js`. Annonserna cachas i 6 timmar.
 

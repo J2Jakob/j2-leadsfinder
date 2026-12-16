@@ -16,7 +16,7 @@
 .bar .fill.g{background:#188a4a}.bar .fill.o{background:#d69e2e}.bar .fill.r{background:#c53030}.bar b{text-align:right}
 .drawer h4{margin:12px 0 4px}
 .tag.job{background:#e6f0ff;color:#2f5bea;text-decoration:none;margin:3px 0 0;display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.jobsearch{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}.jobsearch button{width:100%;margin-bottom:6px}
+.jobfield{background:#f6f8ff;border:1px solid #e1e8ff;border-radius:8px;padding:10px}
 </style>
 </head>
 <body>
@@ -86,6 +86,21 @@
           <input id="namn" placeholder="valfritt" />
         </div>
 
+        <div class="field jobfield">
+          <label for="jobMode">Jobbannonser <span class="hint" title="Aktuella annonser i Arbetsförmedlingens Platsbanken. Ett företag som söker t.ex. en marknadsförare har ett behov just nu.">?</span></label>
+          <select id="jobMode">
+            <option value="off">Använd inte</option>
+            <option value="signal" selected>Visa som signal (+15 poäng)</option>
+            <option value="only">Bara företag som annonserar nu</option>
+          </select>
+          <div id="jobOpts">
+            <div class="muted small" style="margin:6px 0 2px">Annonsområden</div>
+            <div id="jobCats"></div>
+            <input id="jobTerms" placeholder="Egna sökord, t.ex. Fortnox, ekonomiassistent" style="margin-top:6px" />
+            <div class="muted small">Kommaseparerade, högst 10. Söker i hela annonstexten, så <i>Fortnox</i> hittar företag som nämner Fortnox.</div>
+          </div>
+        </div>
+
         <div class="field checks">
           <label class="check"><input type="checkbox" id="onlyActive" checked /> Endast verksamma</label>
           <label class="check"><input type="checkbox" id="privateOnly" checked /> Endast privatägda</label>
@@ -109,10 +124,7 @@
           <button id="searchBtn" class="primary">Sök leads</button>
           <button id="resetBtn" class="ghost">Rensa</button>
         </div>
-        <div class="jobsearch">
-          <button id="jobSearchBtn" class="ghost">Sök via jobbannonser</button>
-          <div class="muted small">Företag som just nu annonserar i Platsbanken efter marknadsföring, digitalt/sociala medier eller webb/e-handel. Använder län/kommun och övriga filter ovan.</div>
-        </div>
+
       </aside>
 
       <div class="results">
@@ -122,7 +134,7 @@
             <input id="quickFilter" placeholder="Filtrera i resultatet…" />
             <select id="webFilter" title="Filtrera på signaler: webbplats och jobbannonser">
               <option value="">Signal: alla</option>
-              <option value="jobs">Söker digital kompetens nu</option>
+              <option value="jobs">Annonserar nu (valda områden)</option>
               <option value="needs">Stort webbbehov (40+)</option>
               <option value="none">Ingen egen domän</option>
               <option value="own">Har egen domän</option>

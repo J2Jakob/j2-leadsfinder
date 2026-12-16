@@ -112,7 +112,7 @@ async function init() {
   $('#selectAll').onchange = (e) => { pageRows().forEach((r) => e.target.checked ? state.selected.add(r.peOrgNr) : state.selected.delete(r.peOrgNr)); renderResults(); };
   $('#saveSelected').onclick = saveSelected;
   $('#analyzeBtn').onclick = analyzeWeb;
-  $('#jobSearchBtn').onclick = searchByJobs;
+  setupJobFilters();
   $('#webFilter').onchange = () => { state.page = 0; applyView(); };
   $('#exportResults').onclick = exportResults;
   $$('#resultTable th[data-sort]').forEach((th) => th.onclick = () => {
@@ -250,6 +250,7 @@ async function search() {
   btn.disabled = true;
   setStatus('<span class="spinner"></span>Söker i SCB:s register… (stora urval kan ta en stund)');
   try {
+    if ($('#jobMode').value === 'only') { await searchByJobs(); return; }
     const r = await api('/api/search', { method: 'POST', body: collectFilters(), progress: (t) => setStatus('<span class="spinner"></span>' + esc(t)) });
     state.results = r.results.map((x) => attachJobs(attachWeb(x)));
     state.selected.clear();
@@ -313,44 +314,64 @@ function jobTag(r) {
   return `<div><a class="tag job" href="${esc(ads[0].url)}" target="_blank" rel="noopener" title="${esc(ads.map((x) => `${x.headline} (${x.publicerad})`).join('\n'))}">Söker: ${esc(first)}${ads.length > 1 ? ` +${ads.length - 1}` : ''}</a></div>`;
 }
 
+// Inställningar för jobbannonser (sparas i webbläsaren)
+const JOB_PREFS = 'j2.jobPrefs';
+function jobConfig() {
+  return {
+    mode: $('#jobMode').value,
+    cats: JOBS.CATS.filter((c) => $('#jobCat-' + c.id).checked).map((c) => c.id),
+    terms: JOBS.parseTerms($('#jobTerms').value),
+  };
+}
+function saveJobPrefs() {
+  try { localStorage.setItem(JOB_PREFS, JSON.stringify({ ...jobConfig(), termsRaw: $('#jobTerms').value })); } catch {}
+  $('#jobOpts').classList.toggle('hidden', $('#jobMode').value === 'off');
+}
+function setupJobFilters() {
+  let p = null;
+  try { p = JSON.parse(localStorage.getItem(JOB_PREFS)); } catch {}
+  $('#jobCats').innerHTML = JOBS.CATS.map((c) => `<label class="check small"><input type="checkbox" id="jobCat-${c.id}" ${(p ? p.cats.includes(c.id) : c.on) ? 'checked' : ''}> ${esc(c.label)}</label>`).join('');
+  if (p) { $('#jobMode').value = p.mode || 'signal'; $('#jobTerms').value = p.termsRaw || ''; }
+  for (const el of [$('#jobMode'), $('#jobTerms'), ...$$('#jobCats input')]) el.addEventListener('change', saveJobPrefs);
+  saveJobPrefs();
+}
+const jobAreas = (cfg) => [...cfg.cats.map((id) => JOBS.catLabel(id).toLowerCase()), ...cfg.terms.map((t) => `"${t}"`)].join(', ');
+
 async function matchJobs(baseMsg) {
+  const cfg = jobConfig();
+  if (cfg.mode === 'off' || (!cfg.cats.length && !cfg.terms.length)) { state.jobIdx = null; state.results.forEach(attachJobs); applyView(); return; }
   try {
-    const ads = await JOBS.load((t) => setStatus(baseMsg + ` <span class="muted"><span class="spinner"></span>${esc(t)}</span>`));
+    const ads = await JOBS.load(cfg, (t) => setStatus(baseMsg + ` <span class="muted"><span class="spinner"></span>${esc(t)}</span>`));
     state.jobIdx = JOBS.index(ads);
     state.results.forEach(attachJobs);
     const n = state.results.filter((r) => r.jobb.length).length;
-    setStatus(baseMsg + (n ? ` <b>${n}</b> av dem annonserar just nu efter marknadsföring, digitalt eller webb (filtret <b>Signal → Söker digital kompetens</b>).` : ' Ingen av dem annonserar just nu efter digital kompetens.'));
+    setStatus(baseMsg + (n ? ` <b>${n}</b> av dem annonserar just nu inom ${esc(jobAreas(cfg))} (filtret <b>Signal → Annonserar nu</b>).` : ` Ingen av dem annonserar just nu inom ${esc(jobAreas(cfg))}.`));
     applyView();
   } catch (e) {
     setStatus(baseMsg + ` <span class="muted">(Jobbannonser kunde inte hämtas: ${esc(e.message)})</span>`);
   }
 }
 
+// Läget "Bara företag som annonserar": utgå från annonserna och hämta företagen från SCB
 async function searchByJobs() {
-  const btn = $('#jobSearchBtn');
-  btn.disabled = true; $('#searchBtn').disabled = true;
+  const cfg = jobConfig();
+  if (!cfg.cats.length && !cfg.terms.length) { setStatus('<span class="error">Välj minst ett annonsområde eller skriv egna sökord under Jobbannonser.</span>'); return; }
   const prog = (t) => setStatus('<span class="spinner"></span>' + esc(t));
-  try {
-    const ads = await JOBS.load(prog);
-    let sel = ads;
-    if (state.kommun.length) sel = sel.filter((x) => state.kommun.includes(x.kommun));
-    else if (state.lan.length) sel = sel.filter((x) => state.lan.includes(x.lan));
-    const all = [...new Set(sel.map((x) => x.orgnr))].filter((nr) => /^\d{10}$/.test(nr));
-    const MAX = 150;
-    const orgnrs = all.slice(0, MAX);
-    if (!orgnrs.length) { setStatus('Inga aktuella annonser inom marknadsföring, digitalt eller webb i det valda området.'); return; }
-    const r = await api('/api/companies', { method: 'POST', body: { orgnrs, filters: collectFilters() }, progress: prog });
-    state.jobIdx = JOBS.index(ads);
-    state.results = r.results.map((x) => attachJobs(attachWeb(x)));
-    state.selected.clear(); state.page = 0;
-    const geo = state.kommun.length ? ' i valda kommuner' : state.lan.length ? ' i valda län' : ' i hela Sverige';
-    setStatus(`<b>${r.matched}</b> företag${geo} annonserar just nu efter marknadsföring, digitalt eller webb. ${all.length} arbetsgivare hade sådana annonser; rekryteringsföretag och företag som inte matchar dina övriga filter är borträknade.${all.length > MAX ? ` <span class="error">Bara de första ${MAX} kontrollerades. Välj län eller kommun för att snäva in.</span>` : ''}`);
-    applyView();
-  } catch (e) {
-    setStatus(`<span class="error">${esc(e.message)}</span>`);
-  } finally {
-    btn.disabled = false; $('#searchBtn').disabled = false;
-  }
+  const ads = await JOBS.load(cfg, prog);
+  let sel = ads;
+  if (state.kommun.length) sel = sel.filter((x) => state.kommun.includes(x.kommun));
+  else if (state.lan.length) sel = sel.filter((x) => state.lan.includes(x.lan));
+  const all = [...new Set(sel.map((x) => x.orgnr))].filter((nr) => /^\d{10}$/.test(nr));
+  const MAX = 300;
+  const orgnrs = all.slice(0, MAX);
+  if (!orgnrs.length) { state.results = []; applyView(); setStatus(`Inga aktuella annonser inom ${esc(jobAreas(cfg))} i det valda området.`); return; }
+  const r = await api('/api/companies', { method: 'POST', body: { orgnrs, filters: collectFilters() }, progress: prog });
+  state.jobIdx = JOBS.index(ads);
+  state.results = r.results.map((x) => attachJobs(attachWeb(x)));
+  state.selected.clear(); state.page = 0;
+  const geo = state.kommun.length ? ' i valda kommuner' : state.lan.length ? ' i valda län' : ' i hela Sverige';
+  setStatus(`<b>${r.matched}</b> företag${geo} annonserar just nu inom ${esc(jobAreas(cfg))}. ${all.length} arbetsgivare hade sådana annonser; rekryteringsföretag och företag som inte matchar dina övriga filter är borträknade.${all.length > MAX ? ` <span class="error">Bara de första ${MAX} kontrollerades. Välj län eller kommun för att snäva in.</span>` : ''}`);
+  applyView();
 }
 
 async function loadEmployerAds(orgnr) {
