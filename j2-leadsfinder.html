@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>J2 Digital – Leadsfinder</title>
+  <style>
+:root {
+  --bg: #f6f7f9; --panel: #fff; --text: #17202a; --muted: #6b7684; --line: #e3e7ec;
+  --accent: #2f5bea; --accent-soft: #e8eeff; --good: #188a4a; --warn: #b7791f; --bad: #c53030;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px; }
+.hidden { display: none !important; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+
+.topbar { display: flex; align-items: center; gap: 24px; padding: 10px 20px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+.brand { font-weight: 700; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+.brand small { font-weight: 400; color: var(--muted); font-size: 12px; }
+.logo { background: var(--text); color: #fff; border-radius: 6px; padding: 2px 7px; }
+nav { display: flex; gap: 4px; flex: 1; }
+.tab { background: none; border: 0; padding: 8px 12px; border-radius: 6px; cursor: pointer; font: inherit; color: var(--muted); }
+.tab.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.pill { background: var(--accent); color: #fff; border-radius: 10px; padding: 0 7px; font-size: 11px; }
+
+main { padding: 16px 20px; }
+#view-search { display: grid; grid-template-columns: 300px 1fr; gap: 16px; align-items: start; }
+.filters { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; position: sticky; top: 64px; max-height: calc(100vh - 80px); overflow: auto; }
+.field { margin-bottom: 14px; position: relative; }
+.field > label { display: block; font-weight: 600; margin-bottom: 5px; font-size: 13px; }
+input, select, textarea { font: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; width: 100%; background: #fff; color: var(--text); }
+select[multiple] { padding: 2px; }
+.range { display: flex; gap: 6px; align-items: center; }
+.range span { color: var(--muted); }
+.range > input, .range > select { min-width: 0; flex: 1; }
+.check { display: flex; align-items: center; gap: 7px; font-weight: 400 !important; margin: 3px 0; cursor: pointer; }
+.check input { width: auto; }
+.checks .check { font-size: 13px; }
+.hint { display: inline-block; width: 16px; height: 16px; border-radius: 50%; background: var(--line); text-align: center; font-size: 11px; cursor: help; }
+
+.suggest { position: absolute; left: 0; right: 0; background: #fff; border: 1px solid var(--line); border-radius: 6px; max-height: 260px; overflow: auto; z-index: 10; box-shadow: 0 6px 20px rgba(0,0,0,.08); }
+.suggest:empty { display: none; }
+.suggest div { padding: 6px 8px; cursor: pointer; border-bottom: 1px solid #f1f3f5; }
+.suggest div:hover, .suggest div.hl { background: var(--accent-soft); }
+.suggest code { color: var(--muted); margin-right: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.chip { background: var(--accent-soft); color: var(--accent); border-radius: 12px; padding: 2px 4px 2px 9px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
+.chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip button { border: 0; background: none; color: inherit; cursor: pointer; font-size: 14px; line-height: 1; padding: 0 4px; }
+
+button, .button { font: inherit; border-radius: 6px; padding: 7px 12px; cursor: pointer; border: 1px solid var(--line); background: #fff; color: var(--text); text-decoration: none; display: inline-block; white-space: nowrap; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+button:disabled { opacity: .5; cursor: default; }
+.actions { display: flex; gap: 8px; position: sticky; bottom: -14px; background: var(--panel); padding: 10px 0 4px; }
+.actions .primary { flex: 1; }
+
+.results, #view-leads { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.resultbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.resultactions { display: flex; gap: 8px; align-items: center; }
+.resultactions input { width: 200px; }
+.tablewrap { overflow: auto; max-height: calc(100vh - 190px); }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { background: #fafbfc; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); position: sticky; top: 0; z-index: 1; }
+th[data-sort] { cursor: pointer; }
+th[data-sort]:hover { color: var(--text); }
+th.sorted::after { content: " ▾"; }
+th.sorted.asc::after { content: " ▴"; }
+tbody tr:hover { background: #fafbff; }
+td .name { font-weight: 600; cursor: pointer; color: var(--accent); }
+td .sub { color: var(--muted); font-size: 12px; }
+td input[type=checkbox], th input[type=checkbox] { width: auto; }
+.score { display: inline-block; min-width: 34px; text-align: center; border-radius: 6px; padding: 2px 6px; font-weight: 700; font-size: 12px; }
+.score.hi { background: #ddf4e6; color: var(--good); }
+.score.mid { background: #fdf2dc; color: var(--warn); }
+.score.lo { background: #eef0f3; color: var(--muted); }
+.tag { display: inline-block; font-size: 11px; border-radius: 4px; padding: 0 5px; margin-left: 4px; }
+.tag.bad { background: #fde8e8; color: var(--bad); }
+.tag.ok { background: #ddf4e6; color: var(--good); }
+.pager { display: flex; gap: 6px; padding: 10px 14px; align-items: center; }
+td select, td input, td textarea { font-size: 13px; padding: 4px 6px; }
+td textarea { min-width: 200px; height: 34px; resize: vertical; }
+
+.stages { display: flex; gap: 4px; flex-wrap: wrap; }
+.stages button { padding: 4px 10px; border-radius: 14px; font-size: 13px; }
+.stages button.active { background: var(--text); color: #fff; border-color: var(--text); }
+
+.drawer { position: fixed; inset: 0; background: rgba(15, 23, 42, .3); z-index: 20; display: flex; justify-content: flex-end; }
+.drawer-inner { width: min(560px, 100%); background: #fff; height: 100%; overflow: auto; padding: 22px; position: relative; }
+.close { position: absolute; right: 14px; top: 12px; border: 0; font-size: 24px; background: none; }
+.drawer h2 { margin: 0 0 4px; }
+.kv { display: grid; grid-template-columns: 150px 1fr; gap: 6px 12px; margin: 14px 0; }
+.kv div:nth-child(odd) { color: var(--muted); }
+.links { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.reasons { margin: 6px 0 0; padding-left: 18px; color: var(--muted); }
+.ae { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 6px 0; font-size: 13px; }
+
+footer { padding: 6px 20px 16px; }
+.spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.error { color: var(--bad); }
+
+@media (max-width: 900px) {
+  #view-search { grid-template-columns: 1fr; }
+  .filters { position: static; max-height: none; }
+}
+
+.modal{justify-content:center;align-items:center}.dialog{background:#fff;border-radius:12px;padding:22px;width:min(460px,92vw)}.dialog h2{margin:0 0 8px}.dialog .actions{position:static}
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo">J2</span> Leadsfinder <small>SCB:s företagsregister</small></div>
+    <nav>
+      <button class="tab active" data-view="search">Hitta leads</button>
+      <button class="tab" data-view="leads">Mina leads <span id="leadCount" class="pill">0</span></button>
+    </nav>
+    <div id="updated" class="muted small"></div>
+    <button id="keyBtn" class="ghost">API-nyckel</button>
+  </header>
+
+  <main>
+    <!-- ======== SÖK ======== -->
+    <section id="view-search" class="view">
+      <aside class="filters">
+        <div class="field">
+          <label>Snabbval (målgrupp)</label>
+          <select id="preset"><option value="">– Välj en målgrupp –</option></select>
+        </div>
+
+        <div class="field">
+          <label>Bransch (SNI) <span class="hint" title="Sök på text eller kod. Skriv t.ex. 56 för alla restauranger/caféer, eller en bokstav A–U för en hel avdelning.">?</span></label>
+          <input id="sniSearch" placeholder="Sök bransch, t.ex. frisör, bygg, 4322…" autocomplete="off" />
+          <div id="sniSuggest" class="suggest"></div>
+          <div id="sniChips" class="chips"></div>
+          <label class="check small"><input type="checkbox" id="sniAnyRank" /> Även bisysslor (inte bara huvudbransch)</label>
+        </div>
+
+        <div class="field">
+          <label>Län</label>
+          <div id="lanChips" class="chips"></div>
+          <select id="lanSelect"><option value="">+ Lägg till län</option></select>
+        </div>
+
+        <div class="field">
+          <label>Kommun</label>
+          <input id="kommunSearch" placeholder="Sök kommun…" autocomplete="off" />
+          <div id="kommunSuggest" class="suggest"></div>
+          <div id="kommunChips" class="chips"></div>
+        </div>
+
+        <div class="field">
+          <label>Antal anställda</label>
+          <div class="range"><select id="anstMin"></select><span>–</span><select id="anstMax"></select></div>
+        </div>
+
+        <div class="field">
+          <label>Omsättning</label>
+          <div class="range"><select id="omsMin"></select><span>–</span><select id="omsMax"></select></div>
+        </div>
+
+        <div class="field">
+          <label>Bolagsform</label>
+          <select id="jurform" multiple size="5"></select>
+          <div class="muted small">Ctrl/⌘-klick för flera. Inget valt = alla.</div>
+        </div>
+
+        <div class="field">
+          <label>Startdatum</label>
+          <div class="range"><input type="date" id="startedAfter" /><span>–</span><input type="date" id="startedBefore" /></div>
+        </div>
+
+        <div class="field">
+          <label>Namn börjar med</label>
+          <input id="namn" placeholder="valfritt" />
+        </div>
+
+        <div class="field checks">
+          <label class="check"><input type="checkbox" id="onlyActive" checked /> Endast verksamma</label>
+          <label class="check"><input type="checkbox" id="privateOnly" checked /> Endast privatägda</label>
+          <label class="check"><input type="checkbox" id="respectReklamSparr" checked /> Exkludera reklamspärrade</label>
+          <label class="check"><input type="checkbox" id="excludeTelSparr" /> Exkludera telefonspärr/NIX</label>
+          <label class="check"><input type="checkbox" id="employerOnly" /> Endast arbetsgivare</label>
+          <label class="check"><input type="checkbox" id="requirePhone" /> Måste ha telefon</label>
+          <label class="check"><input type="checkbox" id="requireEmail" /> Måste ha e-post</label>
+        </div>
+
+        <div class="field">
+          <label>Max poster att gå igenom</label>
+          <select id="maxScan">
+            <option value="10000">10 000 (snabb)</option>
+            <option value="30000" selected>30 000</option>
+            <option value="100000">100 000 (långsam)</option>
+          </select>
+        </div>
+
+        <div class="actions">
+          <button id="searchBtn" class="primary">Sök leads</button>
+          <button id="resetBtn" class="ghost">Rensa</button>
+        </div>
+      </aside>
+
+      <div class="results">
+        <div class="resultbar">
+          <div id="status" class="muted">Välj filter till vänster och klicka <b>Sök leads</b>.</div>
+          <div class="resultactions">
+            <input id="quickFilter" placeholder="Filtrera i resultatet…" />
+            <button id="saveSelected" class="ghost" disabled>Spara markerade</button>
+            <button id="exportResults" class="ghost" disabled>Exportera CSV</button>
+          </div>
+        </div>
+        <div class="tablewrap">
+          <table id="resultTable">
+            <thead>
+              <tr>
+                <th><input type="checkbox" id="selectAll" /></th>
+                <th data-sort="score">Poäng</th>
+                <th data-sort="namn">Företag</th>
+                <th data-sort="sniText">Bransch</th>
+                <th data-sort="anstKl">Anställda</th>
+                <th data-sort="omsKl">Omsättning</th>
+                <th data-sort="kommun">Ort</th>
+                <th>Kontakt</th>
+                <th data-sort="startDat">Start</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div id="pager" class="pager"></div>
+      </div>
+    </section>
+
+    <!-- ======== MINA LEADS ======== -->
+    <section id="view-leads" class="view hidden">
+      <div class="resultbar">
+        <div class="stages" id="stageFilter"></div>
+        <div class="resultactions">
+          <input id="leadFilter" placeholder="Sök bland sparade…" />
+          <button id="leadsCsv" class="ghost">Exportera CSV</button>
+          <button id="leadsBackup" class="ghost" title="Leads sparas i den här webbläsaren. Spara en backup eller flytta till en annan dator.">Backup</button>
+          <label class="button ghost" title="Läs in en backup-fil">Importera<input type="file" id="leadsImport" accept=".json,application/json" hidden></label>
+        </div>
+      </div>
+      <div class="tablewrap">
+        <table id="leadTable">
+          <thead>
+            <tr><th>Poäng</th><th>Företag</th><th>Bransch</th><th>Ort</th><th>Kontakt</th><th>Status</th><th>Webbplats</th><th>Anteckningar</th><th></th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- detaljpanel -->
+  <div id="drawer" class="drawer hidden">
+    <div class="drawer-inner">
+      <button class="close" id="drawerClose">×</button>
+      <div id="drawerBody"></div>
+    </div>
+  </div>
+
+  <div id="keyDialog" class="drawer modal hidden">
+    <form id="keyForm" class="dialog">
+      <h2>API-nyckel till SCB</h2>
+      <p id="keyMsg"></p>
+      <input id="keyInput" type="password" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off" required />
+      <p class="muted small">Nyckeln sparas bara i den här webbläsaren och skickas endast till apiafr.scb.se. Ansök om nyckel hos SCB (allmänna företagsregistret).</p>
+      <div class="actions"><button type="submit" class="primary">Spara</button><button type="button" id="keyCancel" class="ghost">Avbryt</button></div>
+    </form>
+  </div>
+
+  <footer class="muted small">
+    Leads sparas i den här webbläsaren – ta backup ibland (Mina leads → Backup).
+    Data: SCB:s allmänna företagsregister. Respektera reklam-, telefon- och e-postspärrar samt GDPR vid kontakt.
+    Enskilda firmor (fysiska personer) är personuppgifter.
+  </footer>
+  <script>
+/* Webbläsar-"backend": pratar direkt med SCB:s API (CORS är öppet) och sparar
+   leads i webbläsarens localStorage. Samma logik som server.js. */
+'use strict';
+const SCB = (() => {
+  const API_BASE = 'https://apiafr.scb.se/v1';
+  const PAGE_LIMIT = 5000;
+  const MIN_GAP_MS = 350;
+  const LS_KEY = 'j2.scbApiKey', LS_LEADS = 'j2.leads', LS_META = 'j2.meta';
+
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
+    del(k) { try { localStorage.removeItem(k); } catch {} },
+  };
+  const getKey = () => store.get(LS_KEY, '');
+  const setKey = (k) => store.set(LS_KEY, String(k || '').trim());
+
+  class ApiError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // ---- throttlad klient ----
+  const cache = new Map();
+  const CACHE_TTL = 6 * 3600 * 1000;
+  let chain = Promise.resolve(), lastCall = 0, blockedUntil = 0;
+  function throttled(fn) {
+    const run = chain.then(async () => {
+      const w = lastCall + MIN_GAP_MS - Date.now();
+      if (w > 0) await sleep(w);
+      try { return await fn(); } finally { lastCall = Date.now(); }
+    });
+    chain = run.catch(() => {});
+    return run;
+  }
+  function blockedError() {
+    const t = new Date(blockedUntil).toLocaleTimeString('sv-SE');
+    return new ApiError(429, `SCB har tillfälligt spärrat API-nyckeln p.g.a. för många anrop. Försök igen efter kl. ${t}.`);
+  }
+  async function scb(p, { useCache = true } = {}) {
+    const key = getKey();
+    if (!key) throw new ApiError(401, 'Ange din API-nyckel från SCB (knappen "API-nyckel" uppe till höger).');
+    const url = API_BASE + p;
+    const hit = cache.get(url);
+    if (useCache && hit && Date.now() - hit.t < CACHE_TTL) return hit.data;
+    if (Date.now() < blockedUntil) throw blockedError();
+    return throttled(async () => {
+      for (let attempt = 0; ; attempt++) {
+        if (Date.now() < blockedUntil) throw blockedError();
+        let res;
+        try { res = await fetch(url, { headers: { 'X-API-Key': key, Accept: 'application/json' } }); }
+        catch (e) {
+          if (attempt < 2) { await sleep(1500 * 2 ** attempt); continue; }
+          throw new ApiError(502, 'Kunde inte nå SCB (nätverksfel). Är API:t nere för nattlig uppdatering 04:00–04:30?');
+        }
+        if (res.status === 429) {
+          const body = await res.text();
+          const m = body.match(/blocked until ([0-9T:.\-]+Z)/i);
+          blockedUntil = m ? Date.parse(m[1]) : Date.now() + 60000;
+          throw blockedError();
+        }
+        if (res.status >= 500 && res.status !== 503 && attempt < 2) { await sleep(2000 * 2 ** attempt); continue; }
+        if (res.status === 404) return null;
+        const text = await res.text();
+        if (!res.ok) {
+          let msg = text;
+          try { const j = JSON.parse(text); msg = j.detail || j.title || text; } catch {}
+          if (res.status === 401 || res.status === 403) msg = 'SCB avvisade API-nyckeln. Kontrollera nyckeln (nya nycklar kan ta upp till 30 min att aktiveras).';
+          if (res.status === 503) msg = 'SCB:s API är tillfälligt otillgängligt (uppdateras 04:00–04:30).';
+          throw new ApiError(res.status, msg);
+        }
+        const data = text ? JSON.parse(text) : null;
+        if (useCache) { if (cache.size > 300) cache.delete(cache.keys().next().value); cache.set(url, { t: Date.now(), data }); }
+        return data;
+      }
+    });
+  }
+
+  // ---- kodtabeller ----
+  const CODE_TABLES = { naringsgren: 'naringsgrenkoder', kommun: 'kommunkoder', lan: 'lankoder', anstKl: 'anstklkoder',
+    omsKl: 'omsklkoder', jurform: 'jurformkoder', ftgStat: 'ftgstatkoder', agKat: 'agarkontrollkoder' };
+  let metaMem = null;
+  async function getMeta() {
+    const DAY = 864e5;
+    if (!metaMem) metaMem = store.get(LS_META, null);
+    if (metaMem && Date.now() - metaMem.t < 7 * DAY) return metaMem.data;
+    try {
+      const data = {};
+      for (const [k, t] of Object.entries(CODE_TABLES)) data[k] = (await scb('/kodtabeller/' + t)) || [];
+      const info = await scb('/api-info', { useCache: false }).catch(() => null);
+      data.senasteUppdatering = info && info.senasteUppdateringsDatum;
+      metaMem = { t: Date.now(), data };
+      store.set(LS_META, metaMem);
+      return data;
+    } catch (e) { if (metaMem) return metaMem.data; throw e; }
+  }
+
+  // ---- sök ----
+  const rangeCodes = (a, b) => { const o = []; for (let i = +a; i <= +b; i++) o.push(String(i)); return o; };
+  function normalizeFilters(f, meta) {
+    const n = {};
+    const sni = new Set();
+    for (const s of (f.sni || []).map((x) => String(x).trim()).filter(Boolean)) {
+      if (/^[A-U]$/i.test(s)) meta.naringsgren.filter((x) => x.avdelningKod === s.toUpperCase()).forEach((x) => sni.add(x.kod));
+      else meta.naringsgren.filter((x) => x.kod.startsWith(s)).forEach((x) => sni.add(x.kod));
+    }
+    n.sni = [...sni];
+    n.sniAnyRank = !!f.sniAnyRank;
+    n.kommun = (f.kommun || []).map(String);
+    n.lan = (f.lan || []).map(String);
+    const aMin = f.anstKlMin ?? 0, aMax = f.anstKlMax ?? 16, oMin = f.omsKlMin ?? 0, oMax = f.omsKlMax ?? 12;
+    n.anstKl = (aMin > 0 || aMax < 16) ? rangeCodes(aMin, aMax) : [];
+    n.omsKl = (oMin > 0 || oMax < 12) ? rangeCodes(oMin, oMax) : [];
+    n.jurform = (f.jurform || []).map(String);
+    n.namn = (f.namn || '').trim();
+    Object.assign(n, {
+      onlyActive: f.onlyActive !== false, respectReklamSparr: f.respectReklamSparr !== false, excludeTelSparr: !!f.excludeTelSparr,
+      requirePhone: !!f.requirePhone, requireEmail: !!f.requireEmail, employerOnly: !!f.employerOnly, privateOnly: f.privateOnly !== false,
+      startedAfter: f.startedAfter || null, startedBefore: f.startedBefore || null,
+      maxScan: Math.min(Number(f.maxScan) || 30000, 200000),
+    });
+    if (n.sni.length > 400) throw new ApiError(400, `För många SNI-koder (${n.sni.length}). Snäva in urvalet.`);
+    return n;
+  }
+  function matches(je, n) {
+    if (n.onlyActive && je.ftgStat !== '1') return false;
+    if (n.respectReklamSparr && je.reklamSparrTyp === 2) return false;
+    if (n.excludeTelSparr && je.telefonSparrTyp && je.telefonSparrTyp !== 1) return false;
+    if (n.requirePhone && !je.tel) return false;
+    if (n.requireEmail && !je.epost) return false;
+    if (n.employerOnly && je.arbGivStat !== '1') return false;
+    if (n.privateOnly && !String(je.agKat || '').startsWith('4')) return false;
+    if (n.kommun.length && !n.kommun.includes(je.kommunSate)) return false;
+    if (n.lan.length && !n.lan.includes(je.lanSate)) return false;
+    if (n.anstKl.length && !n.anstKl.includes(String(je.anstKl))) return false;
+    if (n.omsKl.length && !n.omsKl.includes(String(je.omsKl))) return false;
+    if (n.jurform.length && !n.jurform.includes(String(je.jurform))) return false;
+    if (n.namn && !String(je.namn || '').toLowerCase().startsWith(n.namn.toLowerCase())) return false;
+    if (n.sni.length) {
+      const ng = je.naringsgrenar || [];
+      const codes = n.sniAnyRank ? ng.map((x) => x.naringsgren) : ng.filter((x) => x.rangordning === 1).map((x) => x.naringsgren);
+      if (!codes.some((c) => n.sni.includes(c))) return false;
+    }
+    const start = je.startDat ? je.startDat.slice(0, 10) : null;
+    if (n.startedAfter && (!start || start < n.startedAfter)) return false;
+    if (n.startedBefore && (!start || start > n.startedBefore)) return false;
+    return true;
+  }
+  const DIM = {
+    naringsgren: { key: 'sni', path: (v) => `/juridiskaenheter/naringsgren/${v}` },
+    kommun: { key: 'kommun', path: (v) => `/juridiskaenheter/kommun/${v}` },
+    lan: { key: 'lan', path: (v) => `/juridiskaenheter/lan/${v}` },
+    anstalldaklass: { key: 'anstKl', path: (v) => `/juridiskaenheter/anstalldaklass/${v}` },
+    omsattningsklass: { key: 'omsKl', path: (v) => `/juridiskaenheter/omsattningsklass/${v}` },
+    juridiskform: { key: 'jurform', path: (v) => `/juridiskaenheter/juridiskform/${v}` },
+    namn: { key: 'namn', path: (v) => `/juridiskaenheter/namn/${encodeURIComponent(v)}` },
+  };
+  async function planSearch(n, progress) {
+    const cands = [];
+    for (const [dim, d] of Object.entries(DIM)) {
+      const vals = dim === 'namn' ? (n.namn ? [n.namn] : []) : n[d.key];
+      if (!vals || !vals.length) continue;
+      if (dim === 'lan' && n.kommun.length) continue;
+      if (dim === 'naringsgren' && n.sniAnyRank) continue;
+      if (vals.length > 400) continue;
+      cands.push({ dim, vals });
+    }
+    if (!cands.length) throw new ApiError(400, 'Välj minst ett filter (bransch, kommun/län, storlek, omsättning, bolagsform eller namn).');
+    let budget = 25;
+    const ROUGH = { namn: 1e3, kommun: 5e4, naringsgren: 2e4, lan: 2e5, juridiskform: 5e5, omsattningsklass: 5e5, anstalldaklass: 5e5 };
+    cands.sort((a, b) => a.vals.length - b.vals.length);
+    for (const c of cands) {
+      if (c.vals.length <= budget) {
+        budget -= c.vals.length;
+        const counts = [];
+        for (const v of c.vals) {
+          progress && progress(`Räknar företag (${c.dim})…`);
+          const r = await scb(DIM[c.dim].path(v) + '/count');
+          counts.push({ v, count: (r && r.count) || 0 });
+        }
+        c.parts = counts.filter((x) => x.count > 0);
+        c.total = counts.reduce((s, x) => s + x.count, 0);
+      } else {
+        c.parts = c.vals.map((v) => ({ v, count: ROUGH[c.dim] / 10 }));
+        c.total = ROUGH[c.dim] * c.vals.length / 10;
+        c.estimated = true;
+      }
+    }
+    cands.sort((a, b) => a.total - b.total);
+    return cands;
+  }
+  async function runSearch(filters, progress) {
+    const t0 = Date.now();
+    const meta = await getMeta();
+    const n = normalizeFilters(filters, meta);
+    const plan = await planSearch(n, progress);
+    const best = plan[0];
+    let scanned = 0, truncated = false;
+    const seen = new Set(), results = [];
+    const target = Math.min(Math.round(best.total), n.maxScan);
+    for (const part of [...best.parts].sort((a, b) => a.count - b.count)) {
+      let cursor = null;
+      do {
+        if (scanned >= n.maxScan) { truncated = true; break; }
+        progress && progress(`Hämtar företag… ${scanned.toLocaleString('sv-SE')} av ${best.estimated ? 'ca ' : ''}${target.toLocaleString('sv-SE')} genomgångna, ${results.length.toLocaleString('sv-SE')} träffar`);
+        const page = await scb(DIM[best.dim].path(part.v) + '/full' + `?limit=${PAGE_LIMIT}` + (cursor != null ? `&cursorId=${cursor}` : ''));
+        if (!page) break;
+        for (const je of page.jes || []) {
+          scanned++;
+          if (seen.has(je.peOrgNr)) continue;
+          seen.add(je.peOrgNr);
+          if (matches(je, n)) results.push(je);
+        }
+        cursor = page.pagination && page.pagination.hasMore ? page.pagination.nextCursorId : null;
+      } while (cursor != null);
+      if (truncated) break;
+    }
+    const leads = loadLeads();
+    const out = results.map((je) => enrich(je, meta, leads)).sort((a, b) => b.score - a.score);
+    return { strategy: { dimension: best.dim, candidates: Math.round(best.total), estimated: !!best.estimated },
+      scanned, truncated, matched: out.length, results: out, ms: Date.now() - t0 };
+  }
+
+  // ---- poäng ----
+  function scoreLead(je) {
+    const reasons = []; let s = 0;
+    const anst = Number(je.anstKl);
+    if (anst >= 3 && anst <= 6) { s += 25; reasons.push('5–99 anställda (+25)'); }
+    else if (anst === 2) { s += 15; reasons.push('1–4 anställda (+15)'); }
+    else if (anst >= 7 && anst <= 8) { s += 15; reasons.push('100–499 anställda (+15)'); }
+    const oms = Number(je.omsKl);
+    if (oms >= 3 && oms <= 7) { s += 20; reasons.push('Omsättning 1–100 mkr (+20)'); }
+    else if (oms === 2 || oms === 8) { s += 10; reasons.push('Omsättning 0,5–1 mkr / 100–500 mkr (+10)'); }
+    if (je.tel) { s += 10; reasons.push('Telefon finns (+10)'); }
+    if (je.epost) { s += 10; reasons.push('E-post finns (+10)'); }
+    if (je.arbGivStat === '1') { s += 10; reasons.push('Registrerad arbetsgivare (+10)'); }
+    if (String(je.jurform) === '49') { s += 10; reasons.push('Aktiebolag (+10)'); }
+    if (je.startDat) {
+      const days = (Date.now() - Date.parse(je.startDat)) / 864e5;
+      if (days < 365) { s += 15; reasons.push('Startat senaste året (+15)'); }
+      else if (days < 3 * 365) { s += 8; reasons.push('Startat senaste 3 åren (+8)'); }
+    }
+    return { score: Math.min(100, s), reasons };
+  }
+  const label = (list, kod) => { const h = (list || []).find((x) => String(x.kod) === String(kod)); return h ? h.klartext : kod; };
+  function enrich(je, meta, leads) {
+    const { score, reasons } = scoreLead(je);
+    const primary = (je.naringsgrenar || []).find((x) => x.rangordning === 1) || je.primarNaringsgren;
+    return {
+      peOrgNr: je.peOrgNr, orgNr: je.orgNr, namn: je.foretagsnamn || je.namn, juridisktNamn: je.namn,
+      adress: je.postAdress || {}, kommun: label(meta.kommun, je.kommunSate), lan: label(meta.lan, je.lanSate),
+      anstalldaKlass: label(meta.anstKl, je.anstKl), anstKl: Number(je.anstKl),
+      omsattningsKlass: label(meta.omsKl, je.omsKl), omsKl: Number(je.omsKl), omsAr: je.omsAr,
+      jurform: label(meta.jurform, je.jurform),
+      sni: primary ? primary.naringsgren : '', sniText: primary ? label(meta.naringsgren, primary.naringsgren) : '',
+      naringsgrenar: (je.naringsgrenar || []).map((x) => ({ ...x, text: label(meta.naringsgren, x.naringsgren) })),
+      tel: je.tel || '', epost: je.epost || '',
+      telefonSparr: !!(je.telefonSparrTyp && je.telefonSparrTyp !== 1), epostSparr: je.epostSparrTyp === 2, reklamSparr: je.reklamSparrTyp === 2,
+      startDat: je.startDat ? je.startDat.slice(0, 10) : '', aeAnt: je.aeAnt, arbetsgivare: je.arbGivStat === '1',
+      score, reasons, saved: !!leads[je.peOrgNr],
+    };
+  }
+
+  // ---- leads i localStorage ----
+  const loadLeads = () => store.get(LS_LEADS, {});
+  const saveLeadsMap = (m) => { if (!store.set(LS_LEADS, m)) throw new ApiError(500, 'Kunde inte spara i webbläsaren (lagringen full eller blockerad).'); };
+
+  function toCsv(rows) {
+    const cols = ['namn', 'orgNr', 'score', 'status', 'sni', 'sniText', 'anstalldaKlass', 'omsattningsKlass', 'kommun', 'lan',
+      'gatuAdress', 'postNr', 'postOrt', 'tel', 'epost', 'telefonSparr', 'startDat', 'webbplats', 'kontaktperson', 'anteckningar'];
+    const esc = (v) => { const s = v == null ? '' : String(v); return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const lines = [cols.join(';')];
+    for (const r of rows) {
+      const f = { ...r, gatuAdress: r.adress?.gatuAdress, postNr: r.adress?.postNr, postOrt: r.adress?.postOrt, telefonSparr: r.telefonSparr ? 'ja' : '' };
+      lines.push(cols.map((c) => esc(f[c])).join(';'));
+    }
+    return '﻿' + lines.join('\r\n');
+  }
+
+  // ---- "router" som efterliknar server-API:t ----
+  async function api(p, opts = {}) {
+    const method = (opts.method || 'GET').toUpperCase();
+    const body = opts.body && typeof opts.body === 'string' ? JSON.parse(opts.body) : opts.body;
+    let m;
+    if (p === '/api/meta') return getMeta();
+    if (p === '/api/search') return runSearch(body, opts.progress);
+    if ((m = p.match(/^\/api\/company\/(\d{10,12})$/))) {
+      const meta = await getMeta();
+      const id = m[1].length === 10 ? '16' + m[1] : m[1];
+      const je = await scb(`/juridiskaenheter/${id}/full`);
+      if (!je) throw new ApiError(404, 'Hittades inte');
+      const ae = await scb(`/arbetsstallen/peorgnr/${id}/full?limit=100`).catch(() => null);
+      return { company: enrich(je.jes ? je.jes[0] : je, meta, loadLeads()), arbetsstallen: Array.isArray(ae) ? ae : (ae && (ae.aes || ae.arbetsstallen)) || [] };
+    }
+    if (p === '/api/leads' && method === 'GET') return Object.values(loadLeads());
+    if (p === '/api/leads' && method === 'POST') {
+      const items = Array.isArray(body) ? body : [body];
+      const leads = loadLeads(); const now = new Date().toISOString();
+      for (const it of items) {
+        if (!it || !it.peOrgNr) continue;
+        const prev = leads[it.peOrgNr] || { status: 'Ny', anteckningar: '', webbplats: '', kontaktperson: '', sparad: now };
+        leads[it.peOrgNr] = { ...prev, ...it, uppdaterad: now };
+      }
+      saveLeadsMap(leads);
+      return { ok: true };
+    }
+    if ((m = p.match(/^\/api\/leads\/(\d+)$/))) {
+      const leads = loadLeads();
+      if (method === 'DELETE') { delete leads[m[1]]; saveLeadsMap(leads); return { ok: true }; }
+      if (method === 'PATCH') {
+        if (!leads[m[1]]) throw new ApiError(404, 'Finns inte');
+        for (const k of ['status', 'anteckningar', 'webbplats', 'kontaktperson']) if (k in body) leads[m[1]][k] = body[k];
+        leads[m[1]].uppdaterad = new Date().toISOString();
+        saveLeadsMap(leads);
+        return leads[m[1]];
+      }
+    }
+    throw new ApiError(404, 'Okänd väg ' + p);
+  }
+
+  function importLeads(arr) {
+    const leads = loadLeads(); let n = 0;
+    for (const l of arr || []) if (l && l.peOrgNr) { leads[l.peOrgNr] = { ...(leads[l.peOrgNr] || {}), ...l }; n++; }
+    saveLeadsMap(leads);
+    return n;
+  }
+
+  return { api, toCsv, getKey, setKey, importLeads, loadLeads };
+})();
+
+</script>
+<script>
+'use strict';
+/* J2 Leadsfinder – frontend (vanilla JS) */
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const STATUSES = ['Ny', 'Kontaktad', 'Möte bokat', 'Offert skickad', 'Kund', 'Ej intresserad'];
+const PAGE_SIZE = 100;
+
+const state = {
+  meta: null,
+  sni: [],      // valda koder/prefix
+  lan: [],
+  kommun: [],
+  results: [],
+  view: [],
+  sort: { key: 'score', asc: false },
+  page: 0,
+  selected: new Set(),
+  leads: [],
+  stage: 'Alla',
+};
+
+const isoDaysAgo = (d) => new Date(Date.now() - d * 86400000).toISOString().slice(0, 10);
+
+// Snabbval – justera fritt efter J2 Digitals målgrupper.
+const PRESETS = {
+  'Restauranger, caféer & barer': { sni: ['561', '562', '563'], anstKlMin: 2, requirePhone: false },
+  'Hantverkare & bygg (1–49 anst.)': { sni: ['41', '43'], anstKlMin: 2, anstKlMax: 5 },
+  'Skönhet, frisör & hälsa': { sni: ['962', '86230', '86950', '93130'], anstKlMin: 2 },
+  'Fastighetsmäklare': { sni: ['68310'] },
+  'Redovisning, revision & juridik': { sni: ['6920', '6910'], anstKlMin: 2 },
+  'Detaljhandel & e-handel (5–49 anst.)': { sni: ['47'], anstKlMin: 3, anstKlMax: 5 },
+  'Hotell, vandrarhem & boende': { sni: ['55'] },
+  'Etablerade SMB: 10–49 anst., 10–50 mkr': { anstKlMin: 4, anstKlMax: 5, omsKlMin: 5, omsKlMax: 6, jurform: ['49'], maxScan: 100000 },
+  'Nystartade aktiebolag (senaste 12 mån) i Stockholms län': { lan: ['01'], jurform: ['49'], startedAfter: isoDaysAgo(365), maxScan: 100000 },
+};
+
+// ---------- API (körs i webbläsaren, se backend.js) ----------
+const api = (path, opts = {}) => SCB.api(path, opts);
+
+function download(name, text, type = 'text/csv;charset=utf-8') {
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([text], { type })), download: name });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+// ---------- API-nyckel ----------
+function showKeyDialog(msg) {
+  $('#keyMsg').innerHTML = msg || '';
+  $('#keyInput').value = SCB.getKey();
+  $('#keyDialog').classList.remove('hidden');
+  $('#keyInput').focus();
+}
+function setupKeyDialog() {
+  $('#keyBtn').onclick = () => showKeyDialog();
+  $('#keyCancel').onclick = () => $('#keyDialog').classList.add('hidden');
+  $('#keyForm').onsubmit = async (e) => {
+    e.preventDefault();
+    SCB.setKey($('#keyInput').value);
+    $('#keyDialog').classList.add('hidden');
+    if (!state.meta) init();
+  };
+}
+
+// ---------- Init ----------
+let booted = false;
+async function init() {
+  if (!booted) { setupKeyDialog(); booted = true; }
+  if (!SCB.getKey()) { showKeyDialog('Välkommen! Ange API-nyckeln du fått från SCB för att börja. Den sparas bara i den här webbläsaren.'); setStatus('Ange din API-nyckel för att börja.'); return; }
+  setStatus('<span class="spinner"></span>Hämtar kodtabeller från SCB…');
+  try {
+    state.meta = await api('/api/meta');
+  } catch (e) {
+    setStatus(`<span class="error">Kunde inte hämta kodtabeller: ${esc(e.message)}</span>`);
+    if (e.status === 401 || e.status === 403) showKeyDialog(`<span class="error">${esc(e.message)}</span>`);
+    return;
+  }
+  const m = state.meta;
+  if (m.senasteUppdatering) $('#updated').textContent = 'Registret uppdaterat ' + new Date(m.senasteUppdatering).toLocaleString('sv-SE');
+
+  // presets
+  for (const name of Object.keys(PRESETS)) $('#preset').add(new Option(name, name));
+  $('#preset').onchange = (e) => { const v = e.target.value; if (v) { applyPreset(PRESETS[v]); e.target.value = v; } };
+
+  // län
+  for (const l of m.lan.filter((x) => x.kod !== '00')) $('#lanSelect').add(new Option(l.klartext, l.kod));
+  $('#lanSelect').onchange = (e) => { if (e.target.value && !state.lan.includes(e.target.value)) state.lan.push(e.target.value); e.target.value = ''; renderChips(); };
+
+  // storlek/omsättning
+  for (const sel of ['#anstMin', '#anstMax']) for (const a of m.anstKl) $(sel).add(new Option(a.klartext.replace(' anställda', ''), a.kod));
+  for (const sel of ['#omsMin', '#omsMax']) for (const o of m.omsKl) $(sel).add(new Option(o.klartext, o.kod));
+  $('#anstMax').value = String(m.anstKl.at(-1).kod);
+  $('#omsMax').value = String(m.omsKl.at(-1).kod);
+
+  for (const j of m.jurform) $('#jurform').add(new Option(`${j.klartext} (${j.kod})`, j.kod));
+
+  setupAutocomplete($('#sniSearch'), $('#sniSuggest'), (q) => sniSuggestions(q), (kod) => { if (!state.sni.includes(kod)) state.sni.push(kod); renderChips(); });
+  setupAutocomplete($('#kommunSearch'), $('#kommunSuggest'), (q) => { const ql = q.trim().toLowerCase(); if (!ql) return [];
+    return m.kommun.filter((k) => k.kod !== '0000' && k.klartext.toLowerCase().includes(ql))
+      .sort((a, b) => (b.klartext.toLowerCase().startsWith(ql) - a.klartext.toLowerCase().startsWith(ql)) || a.klartext.localeCompare(b.klartext, 'sv')).slice(0, 30)
+    .map((k) => ({ value: k.kod, html: esc(k.klartext) })); }, (kod) => { if (!state.kommun.includes(kod)) state.kommun.push(kod); renderChips(); });
+
+  $('#searchBtn').onclick = search;
+  $('#resetBtn').onclick = resetFilters;
+  $('#quickFilter').oninput = () => { state.page = 0; applyView(); };
+  $('#selectAll').onchange = (e) => { pageRows().forEach((r) => e.target.checked ? state.selected.add(r.peOrgNr) : state.selected.delete(r.peOrgNr)); renderResults(); };
+  $('#saveSelected').onclick = saveSelected;
+  $('#exportResults').onclick = exportResults;
+  $$('#resultTable th[data-sort]').forEach((th) => th.onclick = () => {
+    const k = th.dataset.sort;
+    state.sort = { key: k, asc: state.sort.key === k ? !state.sort.asc : (k === 'namn' || k === 'kommun' || k === 'sniText') };
+    applyView();
+  });
+  $$('.tab').forEach((t) => t.onclick = () => switchView(t.dataset.view));
+  $('#drawerClose').onclick = closeDrawer;
+  $('#drawer').onclick = (e) => { if (e.target.id === 'drawer') closeDrawer(); };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawer(); });
+  $('#leadFilter').oninput = renderLeads;
+  $('#leadsCsv').onclick = () => download(`mina-leads-${today()}.csv`, SCB.toCsv(state.leads));
+  $('#leadsBackup').onclick = () => download(`j2-leads-backup-${today()}.json`, JSON.stringify(state.leads, null, 2), 'application/json');
+  $('#leadsImport').onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try { const n = SCB.importLeads(JSON.parse(await f.text())); await loadLeads(); alert(`${n} leads importerade.`); }
+    catch (err) { alert('Kunde inte läsa filen: ' + err.message); }
+    e.target.value = '';
+  };
+
+  await loadLeads();
+  setStatus('Välj filter till vänster (eller ett snabbval) och klicka <b>Sök leads</b>.');
+}
+
+function sniSuggestions(q) {
+  const m = state.meta;
+  q = q.trim();
+  if (!q) return [];
+  const out = [];
+  if (/^\d{1,5}$/.test(q)) {
+    const n = m.naringsgren.filter((x) => x.kod.startsWith(q)).length;
+    if (n > 1) out.push({ value: q, html: `<b>Alla koder som börjar på ${esc(q)}</b> <span class="muted">(${n} st)</span>` });
+  }
+  if (/^[A-U]$/i.test(q)) {
+    const av = m.naringsgren.find((x) => x.avdelningKod === q.toUpperCase());
+    if (av) out.push({ value: q.toUpperCase(), html: `<b>Avdelning ${esc(q.toUpperCase())}</b>: ${esc(av.avdelningText)}` });
+  }
+  const ql = q.toLowerCase();
+  for (const x of m.naringsgren) {
+    if (x.kod === '00000') continue;
+    if (x.kod.startsWith(q) || x.klartext.toLowerCase().includes(ql)) out.push({ value: x.kod, html: `<code>${x.kod}</code>${esc(x.klartext)}` });
+    if (out.length > 40) break;
+  }
+  return out;
+}
+
+function setupAutocomplete(input, box, source, onPick) {
+  let items = [], hl = -1;
+  const render = () => {
+    box.innerHTML = items.map((it, i) => `<div data-i="${i}" class="${i === hl ? 'hl' : ''}">${it.html}</div>`).join('');
+  };
+  input.addEventListener('input', () => { items = source(input.value); hl = items.length ? 0 : -1; render(); });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { hl = Math.min(items.length - 1, hl + 1); render(); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { hl = Math.max(0, hl - 1); render(); e.preventDefault(); }
+    else if (e.key === 'Enter' && hl >= 0) { onPick(items[hl].value); input.value = ''; items = []; render(); e.preventDefault(); }
+  });
+  box.addEventListener('mousedown', (e) => {
+    const d = e.target.closest('[data-i]');
+    if (!d) return;
+    onPick(items[d.dataset.i].value); input.value = ''; items = []; render(); e.preventDefault();
+  });
+  input.addEventListener('blur', () => setTimeout(() => { items = []; render(); }, 150));
+}
+
+function sniLabel(code) {
+  const m = state.meta;
+  const exact = m.naringsgren.find((x) => x.kod === code);
+  if (exact) return `${code} ${exact.klartext}`;
+  if (/^[A-U]$/.test(code)) return `Avd. ${code}: ${(m.naringsgren.find((x) => x.avdelningKod === code) || {}).avdelningText || ''}`;
+  const n = m.naringsgren.filter((x) => x.kod.startsWith(code));
+  return `${code}* (${n.length} koder${n[0] ? ', t.ex. ' + n[0].klartext : ''})`;
+}
+
+function renderChips() {
+  const m = state.meta;
+  const chip = (arr, val, label) => `<span class="chip" title="${esc(label)}"><span>${esc(label)}</span><button data-arr="${arr}" data-val="${esc(val)}">×</button></span>`;
+  $('#sniChips').innerHTML = state.sni.map((c) => chip('sni', c, sniLabel(c))).join('');
+  $('#lanChips').innerHTML = state.lan.map((c) => chip('lan', c, (m.lan.find((x) => x.kod === c) || {}).klartext || c)).join('');
+  $('#kommunChips').innerHTML = state.kommun.map((c) => chip('kommun', c, (m.kommun.find((x) => x.kod === c) || {}).klartext || c)).join('');
+  $$('.chip button').forEach((b) => b.onclick = () => { state[b.dataset.arr] = state[b.dataset.arr].filter((v) => v !== b.dataset.val); renderChips(); });
+}
+
+function resetFilters() {
+  state.sni = []; state.lan = []; state.kommun = [];
+  $('#anstMin').value = '0'; $('#anstMax').value = String(state.meta.anstKl.at(-1).kod);
+  $('#omsMin').value = '0'; $('#omsMax').value = String(state.meta.omsKl.at(-1).kod);
+  $$('#jurform option').forEach((o) => (o.selected = false));
+  for (const id of ['startedAfter', 'startedBefore', 'namn']) $('#' + id).value = '';
+  for (const [id, v] of Object.entries({ onlyActive: true, privateOnly: true, respectReklamSparr: true, excludeTelSparr: false, employerOnly: false, requirePhone: false, requireEmail: false, sniAnyRank: false })) $('#' + id).checked = v;
+  $('#maxScan').value = '30000';
+  $('#preset').value = '';
+  renderChips();
+}
+
+function applyPreset(p) {
+  const keepGeo = { lan: state.lan, kommun: state.kommun };
+  resetFilters();
+  state.sni = [...(p.sni || [])];
+  state.lan = p.lan ? [...p.lan] : keepGeo.lan;
+  state.kommun = keepGeo.kommun;
+  if (p.anstKlMin != null) $('#anstMin').value = String(p.anstKlMin);
+  if (p.anstKlMax != null) $('#anstMax').value = String(p.anstKlMax);
+  if (p.omsKlMin != null) $('#omsMin').value = String(p.omsKlMin);
+  if (p.omsKlMax != null) $('#omsMax').value = String(p.omsKlMax);
+  if (p.jurform) $$('#jurform option').forEach((o) => (o.selected = p.jurform.includes(o.value)));
+  if (p.startedAfter) $('#startedAfter').value = p.startedAfter;
+  if (p.requirePhone) $('#requirePhone').checked = true;
+  if (p.maxScan) $('#maxScan').value = String(p.maxScan);
+  renderChips();
+}
+
+function collectFilters() {
+  return {
+    sni: state.sni, sniAnyRank: $('#sniAnyRank').checked,
+    lan: state.lan, kommun: state.kommun,
+    anstKlMin: Number($('#anstMin').value), anstKlMax: Number($('#anstMax').value),
+    omsKlMin: Number($('#omsMin').value), omsKlMax: Number($('#omsMax').value),
+    jurform: $$('#jurform option').filter((o) => o.selected).map((o) => o.value),
+    startedAfter: $('#startedAfter').value || null, startedBefore: $('#startedBefore').value || null,
+    namn: $('#namn').value,
+    onlyActive: $('#onlyActive').checked, privateOnly: $('#privateOnly').checked,
+    respectReklamSparr: $('#respectReklamSparr').checked, excludeTelSparr: $('#excludeTelSparr').checked,
+    employerOnly: $('#employerOnly').checked, requirePhone: $('#requirePhone').checked, requireEmail: $('#requireEmail').checked,
+    maxScan: Number($('#maxScan').value),
+  };
+}
+
+// ---------- Sök ----------
+const DIM_LABEL = { naringsgren: 'bransch', kommun: 'kommun', lan: 'län', anstalldaklass: 'storleksklass', omsattningsklass: 'omsättningsklass', juridiskform: 'bolagsform', namn: 'namn' };
+
+async function search() {
+  const btn = $('#searchBtn');
+  btn.disabled = true;
+  setStatus('<span class="spinner"></span>Söker i SCB:s register… (stora urval kan ta en stund)');
+  try {
+    const r = await api('/api/search', { method: 'POST', body: collectFilters(), progress: (t) => setStatus('<span class="spinner"></span>' + esc(t)) });
+    state.results = r.results;
+    state.selected.clear();
+    state.page = 0;
+    const fmt = (n) => n.toLocaleString('sv-SE');
+    let msg = `<b>${fmt(r.matched)}</b> leads hittade. Gick igenom ${fmt(r.scanned)} av ${r.strategy.estimated ? 'uppskattningsvis ' : ''}${fmt(r.strategy.candidates)} företag (urval på ${DIM_LABEL[r.strategy.dimension]}) på ${(r.ms / 1000).toFixed(1)} s.`;
+    if (r.truncated) msg += ` <span class="error">Urvalet var för stort, så bara en del gicks igenom. Lägg till fler filter (t.ex. kommun eller bransch) eller höj max poster.</span>`;
+    setStatus(msg);
+    applyView();
+  } catch (e) {
+    setStatus(`<span class="error">${esc(e.message)}</span>`);
+    if (e.status === 401 || e.status === 403) showKeyDialog(`<span class="error">${esc(e.message)}</span>`);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function applyView() {
+  const q = $('#quickFilter').value.trim().toLowerCase();
+  let rows = state.results;
+  if (q) rows = rows.filter((r) => [r.namn, r.juridisktNamn, r.orgNr, r.sniText, r.kommun, r.adress.postOrt, r.epost].join(' ').toLowerCase().includes(q));
+  const { key, asc } = state.sort;
+  rows = [...rows].sort((a, b) => {
+    const x = a[key], y = b[key];
+    const c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x ?? '').localeCompare(String(y ?? ''), 'sv');
+    return asc ? c : -c;
+  });
+  state.view = rows;
+  $$('#resultTable th[data-sort]').forEach((th) => { th.classList.toggle('sorted', th.dataset.sort === key); th.classList.toggle('asc', th.dataset.sort === key && asc); });
+  renderResults();
+}
+
+const pageRows = () => state.view.slice(state.page * PAGE_SIZE, (state.page + 1) * PAGE_SIZE);
+const scoreClass = (s) => (s >= 60 ? 'hi' : s >= 35 ? 'mid' : 'lo');
+
+function contactCell(r) {
+  const parts = [];
+  if (r.tel) parts.push(`<a href="tel:${esc(r.tel)}">${esc(r.tel)}</a>${r.telefonSparr ? '<span class="tag bad" title="Telefonspärr/NIX – ring inte för telemarketing">spärr</span>' : ''}`);
+  if (r.epost) parts.push(`<a href="mailto:${esc(r.epost)}">${esc(r.epost)}</a>${r.epostSparr ? '<span class="tag bad">spärr</span>' : ''}`);
+  return parts.join('<br>') || '<span class="muted">–</span>';
+}
+
+function renderResults() {
+  const rows = pageRows();
+  $('#resultTable tbody').innerHTML = rows.map((r) => `
+    <tr>
+      <td><input type="checkbox" data-id="${r.peOrgNr}" ${state.selected.has(r.peOrgNr) ? 'checked' : ''}></td>
+      <td><span class="score ${scoreClass(r.score)}" title="${esc(r.reasons.join('\n'))}">${r.score}</span></td>
+      <td><span class="name" data-open="${r.peOrgNr}">${esc(r.namn)}</span>${r.saved ? '<span class="tag ok">sparad</span>' : ''}
+          <div class="sub">${esc(r.orgNr)} · ${esc(r.jurform)}</div></td>
+      <td>${esc(r.sniText)}<div class="sub">${esc(r.sni)}</div></td>
+      <td>${esc(r.anstalldaKlass.replace(' anställda', ''))}</td>
+      <td>${esc(r.omsattningsKlass)}</td>
+      <td>${esc(r.adress.postOrt || r.kommun)}<div class="sub">${esc(r.kommun)}</div></td>
+      <td>${contactCell(r)}</td>
+      <td>${esc(r.startDat)}</td>
+      <td><button class="ghost small" data-save="${r.peOrgNr}" ${r.saved ? 'disabled' : ''}>${r.saved ? '✓' : 'Spara'}</button></td>
+    </tr>`).join('') || `<tr><td colspan="10" class="muted">Inga resultat.</td></tr>`;
+
+  $$('#resultTable [data-id]').forEach((c) => c.onchange = () => { c.checked ? state.selected.add(c.dataset.id) : state.selected.delete(c.dataset.id); updateButtons(); });
+  $$('#resultTable [data-open]').forEach((n) => n.onclick = () => openCompany(n.dataset.open));
+  $$('#resultTable [data-save]').forEach((b) => b.onclick = () => saveLeads([state.results.find((r) => r.peOrgNr === b.dataset.save)]));
+  $('#selectAll').checked = rows.length > 0 && rows.every((r) => state.selected.has(r.peOrgNr));
+
+  const pages = Math.ceil(state.view.length / PAGE_SIZE);
+  $('#pager').innerHTML = pages > 1
+    ? `<button ${state.page === 0 ? 'disabled' : ''} data-p="-1">‹ Föregående</button><span class="muted">Sida ${state.page + 1} av ${pages} (${state.view.length.toLocaleString('sv-SE')} rader)</span><button ${state.page >= pages - 1 ? 'disabled' : ''} data-p="1">Nästa ›</button>`
+    : '';
+  $$('#pager [data-p]').forEach((b) => b.onclick = () => { state.page += Number(b.dataset.p); renderResults(); $('.tablewrap').scrollTop = 0; });
+  updateButtons();
+}
+
+function updateButtons() {
+  $('#saveSelected').disabled = state.selected.size === 0;
+  $('#saveSelected').textContent = state.selected.size ? `Spara markerade (${state.selected.size})` : 'Spara markerade';
+  $('#exportResults').disabled = state.view.length === 0;
+}
+
+async function saveSelected() {
+  await saveLeads(state.results.filter((r) => state.selected.has(r.peOrgNr)));
+  state.selected.clear();
+  renderResults();
+}
+
+async function saveLeads(rows) {
+  if (!rows.length) return;
+  const payload = rows.map(({ saved, ...r }) => r);
+  await api('/api/leads', { method: 'POST', body: payload });
+  rows.forEach((r) => (r.saved = true));
+  await loadLeads();
+  renderResults();
+}
+
+function exportResults() {
+  download(`leads-${today()}.csv`, SCB.toCsv(state.view));
+}
+
+// ---------- Detaljvy ----------
+async function openCompany(id) {
+  $('#drawer').classList.remove('hidden');
+  $('#drawerBody').innerHTML = '<span class="spinner"></span>Hämtar…';
+  try {
+    const { company: c, arbetsstallen } = await api('/api/company/' + id);
+    const q = encodeURIComponent(`${c.namn} ${c.adress.postOrt || ''}`);
+    const aes = (arbetsstallen || []).filter((a) => a.aeStat !== 9);
+    $('#drawerBody').innerHTML = `
+      <h2>${esc(c.namn)}</h2>
+      <div class="muted">${esc(c.juridisktNamn !== c.namn ? c.juridisktNamn + ' · ' : '')}${esc(c.orgNr)} · ${esc(c.jurform)}</div>
+      <p><span class="score ${scoreClass(c.score)}">${c.score}</span> leadspoäng</p>
+      <ul class="reasons">${c.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
+      <div class="links">
+        <a class="button" target="_blank" rel="noopener" href="https://www.google.com/search?q=${q}">Googla (hitta webbplats)</a>
+        <a class="button" target="_blank" rel="noopener" href="https://www.allabolag.se/${esc(c.orgNr)}">Allabolag</a>
+        <a class="button" target="_blank" rel="noopener" href="https://www.linkedin.com/search/results/companies/?keywords=${encodeURIComponent(c.namn)}">LinkedIn</a>
+        <a class="button" target="_blank" rel="noopener" href="https://www.google.com/maps/search/${q}">Karta</a>
+        ${c.saved ? '<span class="tag ok">Sparad i Mina leads</span>' : `<button class="primary" id="drawerSave">Spara som lead</button>`}
+      </div>
+      <div class="kv">
+        <div>Bransch</div><div>${c.naringsgrenar.map((n) => `${esc(n.text)} <span class="muted">(${n.naringsgren}, ${n.andelProcent}%)</span>`).join('<br>')}</div>
+        <div>Anställda</div><div>${esc(c.anstalldaKlass)}${c.arbetsgivare ? ' · arbetsgivare' : ''}</div>
+        <div>Omsättning</div><div>${esc(c.omsattningsKlass)}${c.omsAr ? ` <span class="muted">(år ${c.omsAr})</span>` : ''}</div>
+        <div>Adress</div><div>${esc(c.adress.coAdress ? 'c/o ' + c.adress.coAdress + ', ' : '')}${esc(c.adress.gatuAdress)}<br>${esc(c.adress.postNr)} ${esc(c.adress.postOrt)}</div>
+        <div>Kommun / län</div><div>${esc(c.kommun)}, ${esc(c.lan)}</div>
+        <div>Telefon</div><div>${c.tel ? esc(c.tel) : '–'}${c.telefonSparr ? ' <span class="tag bad">telefonspärr/NIX</span>' : ''}</div>
+        <div>E-post</div><div>${c.epost ? esc(c.epost) : '–'}${c.epostSparr ? ' <span class="tag bad">e-postspärr</span>' : ''}</div>
+        <div>Reklam</div><div>${c.reklamSparr ? '<span class="tag bad">Har frånsagt sig reklam</span>' : 'Tar emot reklam'}</div>
+        <div>Startdatum</div><div>${esc(c.startDat)}</div>
+        <div>Arbetsställen</div><div>${c.aeAnt ?? '–'}</div>
+      </div>
+      ${aes.length ? `<h3>Aktiva arbetsställen</h3>${aes.slice(0, 30).map((a) => `
+        <div class="ae"><b>${esc(a.ben || '')}</b> ${esc(a.postAdress?.gatuAdress || '')}, ${esc(a.postAdress?.postOrt || '')}
+        ${a.tel ? `<br>☎ ${esc(a.tel)}` : ''}${a.epost ? ` · ✉ ${esc(a.epost)}` : ''}</div>`).join('')}` : ''}
+    `;
+    const s = $('#drawerSave');
+    if (s) s.onclick = async () => { await saveLeads([state.results.find((r) => r.peOrgNr === c.peOrgNr) || c]); openCompany(id); };
+  } catch (e) {
+    $('#drawerBody').innerHTML = `<p class="error">${esc(e.message)}</p>`;
+  }
+}
+const closeDrawer = () => $('#drawer').classList.add('hidden');
+
+// ---------- Mina leads ----------
+async function loadLeads() {
+  state.leads = await api('/api/leads');
+  $('#leadCount').textContent = state.leads.length;
+  renderLeads();
+}
+
+function renderLeads() {
+  const counts = Object.fromEntries(STATUSES.map((s) => [s, 0]));
+  state.leads.forEach((l) => (counts[l.status] = (counts[l.status] || 0) + 1));
+  $('#stageFilter').innerHTML = ['Alla', ...STATUSES].map((s) =>
+    `<button class="${state.stage === s ? 'active' : ''}" data-stage="${esc(s)}">${esc(s)} <span class="muted">${s === 'Alla' ? state.leads.length : counts[s] || 0}</span></button>`).join('');
+  $$('#stageFilter button').forEach((b) => b.onclick = () => { state.stage = b.dataset.stage; renderLeads(); });
+
+  const q = $('#leadFilter').value.trim().toLowerCase();
+  const rows = state.leads
+    .filter((l) => state.stage === 'Alla' || l.status === state.stage)
+    .filter((l) => !q || [l.namn, l.orgNr, l.sniText, l.kommun, l.anteckningar, l.kontaktperson].join(' ').toLowerCase().includes(q))
+    .sort((a, b) => (b.score || 0) - (a.score || 0));
+
+  $('#leadTable tbody').innerHTML = rows.map((l) => `
+    <tr data-id="${l.peOrgNr}">
+      <td><span class="score ${scoreClass(l.score)}">${l.score ?? ''}</span></td>
+      <td><span class="name" data-open="${l.peOrgNr}">${esc(l.namn)}</span><div class="sub">${esc(l.orgNr)}</div>
+          <input data-f="kontaktperson" placeholder="Kontaktperson" value="${esc(l.kontaktperson || '')}"></td>
+      <td>${esc(l.sniText)}<div class="sub">${esc(l.anstalldaKlass || '')}</div></td>
+      <td>${esc(l.adress?.postOrt || l.kommun || '')}</td>
+      <td>${contactCell(l)}</td>
+      <td><select data-f="status">${STATUSES.map((s) => `<option ${s === l.status ? 'selected' : ''}>${s}</option>`).join('')}</select></td>
+      <td><input data-f="webbplats" placeholder="https://…" value="${esc(l.webbplats || '')}">
+          ${l.webbplats ? `<a target="_blank" rel="noopener" href="${esc(/^https?:/.test(l.webbplats) ? l.webbplats : 'https://' + l.webbplats)}">öppna</a>` : ''}</td>
+      <td><textarea data-f="anteckningar" placeholder="Anteckningar…">${esc(l.anteckningar || '')}</textarea></td>
+      <td><button class="ghost" data-del="${l.peOrgNr}" title="Ta bort">🗑</button></td>
+    </tr>`).join('') || `<tr><td colspan="9" class="muted">Inga sparade leads ännu. Sök och klicka "Spara".</td></tr>`;
+
+  $$('#leadTable [data-f]').forEach((el) => el.onchange = async () => {
+    const id = el.closest('tr').dataset.id;
+    const updated = await api('/api/leads/' + id, { method: 'PATCH', body: { [el.dataset.f]: el.value } });
+    Object.assign(state.leads.find((l) => l.peOrgNr === id), updated);
+    if (el.dataset.f !== 'anteckningar' && el.dataset.f !== 'kontaktperson') renderLeads();
+  });
+  $$('#leadTable [data-del]').forEach((b) => b.onclick = async () => {
+    if (!confirm('Ta bort leadet?')) return;
+    await api('/api/leads/' + b.dataset.del, { method: 'DELETE' });
+    const r = state.results.find((x) => x.peOrgNr === b.dataset.del);
+    if (r) r.saved = false;
+    await loadLeads();
+  });
+  $$('#leadTable [data-open]').forEach((n) => n.onclick = () => openCompany(n.dataset.open));
+}
+
+function switchView(v) {
+  $$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.view === v));
+  $('#view-search').classList.toggle('hidden', v !== 'search');
+  $('#view-leads').classList.toggle('hidden', v !== 'leads');
+  if (v === 'search') renderResults();
+}
+
+function setStatus(html) { $('#status').innerHTML = html; }
+
+init();
+
+</script>
+</body>
+</html>

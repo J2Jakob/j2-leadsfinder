@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>J2 Digital – Leadsfinder</title>
+  <style>
+/*CSS*/
+.modal{justify-content:center;align-items:center}.dialog{background:#fff;border-radius:12px;padding:22px;width:min(460px,92vw)}.dialog h2{margin:0 0 8px}.dialog .actions{position:static}
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo">J2</span> Leadsfinder <small>SCB:s företagsregister</small></div>
+    <nav>
+      <button class="tab active" data-view="search">Hitta leads</button>
+      <button class="tab" data-view="leads">Mina leads <span id="leadCount" class="pill">0</span></button>
+    </nav>
+    <div id="updated" class="muted small"></div>
+    <button id="keyBtn" class="ghost">API-nyckel</button>
+  </header>
+
+  <main>
+    <!-- ======== SÖK ======== -->
+    <section id="view-search" class="view">
+      <aside class="filters">
+        <div class="field">
+          <label>Snabbval (målgrupp)</label>
+          <select id="preset"><option value="">– Välj en målgrupp –</option></select>
+        </div>
+
+        <div class="field">
+          <label>Bransch (SNI) <span class="hint" title="Sök på text eller kod. Skriv t.ex. 56 för alla restauranger/caféer, eller en bokstav A–U för en hel avdelning.">?</span></label>
+          <input id="sniSearch" placeholder="Sök bransch, t.ex. frisör, bygg, 4322…" autocomplete="off" />
+          <div id="sniSuggest" class="suggest"></div>
+          <div id="sniChips" class="chips"></div>
+          <label class="check small"><input type="checkbox" id="sniAnyRank" /> Även bisysslor (inte bara huvudbransch)</label>
+        </div>
+
+        <div class="field">
+          <label>Län</label>
+          <div id="lanChips" class="chips"></div>
+          <select id="lanSelect"><option value="">+ Lägg till län</option></select>
+        </div>
+
+        <div class="field">
+          <label>Kommun</label>
+          <input id="kommunSearch" placeholder="Sök kommun…" autocomplete="off" />
+          <div id="kommunSuggest" class="suggest"></div>
+          <div id="kommunChips" class="chips"></div>
+        </div>
+
+        <div class="field">
+          <label>Antal anställda</label>
+          <div class="range"><select id="anstMin"></select><span>–</span><select id="anstMax"></select></div>
+        </div>
+
+        <div class="field">
+          <label>Omsättning</label>
+          <div class="range"><select id="omsMin"></select><span>–</span><select id="omsMax"></select></div>
+        </div>
+
+        <div class="field">
+          <label>Bolagsform</label>
+          <select id="jurform" multiple size="5"></select>
+          <div class="muted small">Ctrl/⌘-klick för flera. Inget valt = alla.</div>
+        </div>
+
+        <div class="field">
+          <label>Startdatum</label>
+          <div class="range"><input type="date" id="startedAfter" /><span>–</span><input type="date" id="startedBefore" /></div>
+        </div>
+
+        <div class="field">
+          <label>Namn börjar med</label>
+          <input id="namn" placeholder="valfritt" />
+        </div>
+
+        <div class="field checks">
+          <label class="check"><input type="checkbox" id="onlyActive" checked /> Endast verksamma</label>
+          <label class="check"><input type="checkbox" id="privateOnly" checked /> Endast privatägda</label>
+          <label class="check"><input type="checkbox" id="respectReklamSparr" checked /> Exkludera reklamspärrade</label>
+          <label class="check"><input type="checkbox" id="excludeTelSparr" /> Exkludera telefonspärr/NIX</label>
+          <label class="check"><input type="checkbox" id="employerOnly" /> Endast arbetsgivare</label>
+          <label class="check"><input type="checkbox" id="requirePhone" /> Måste ha telefon</label>
+          <label class="check"><input type="checkbox" id="requireEmail" /> Måste ha e-post</label>
+        </div>
+
+        <div class="field">
+          <label>Max poster att gå igenom</label>
+          <select id="maxScan">
+            <option value="10000">10 000 (snabb)</option>
+            <option value="30000" selected>30 000</option>
+            <option value="100000">100 000 (långsam)</option>
+          </select>
+        </div>
+
+        <div class="actions">
+          <button id="searchBtn" class="primary">Sök leads</button>
+          <button id="resetBtn" class="ghost">Rensa</button>
+        </div>
+      </aside>
+
+      <div class="results">
+        <div class="resultbar">
+          <div id="status" class="muted">Välj filter till vänster och klicka <b>Sök leads</b>.</div>
+          <div class="resultactions">
+            <input id="quickFilter" placeholder="Filtrera i resultatet…" />
+            <button id="saveSelected" class="ghost" disabled>Spara markerade</button>
+            <button id="exportResults" class="ghost" disabled>Exportera CSV</button>
+          </div>
+        </div>
+        <div class="tablewrap">
+          <table id="resultTable">
+            <thead>
+              <tr>
+                <th><input type="checkbox" id="selectAll" /></th>
+                <th data-sort="score">Poäng</th>
+                <th data-sort="namn">Företag</th>
+                <th data-sort="sniText">Bransch</th>
+                <th data-sort="anstKl">Anställda</th>
+                <th data-sort="omsKl">Omsättning</th>
+                <th data-sort="kommun">Ort</th>
+                <th>Kontakt</th>
+                <th data-sort="startDat">Start</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div id="pager" class="pager"></div>
+      </div>
+    </section>
+
+    <!-- ======== MINA LEADS ======== -->
+    <section id="view-leads" class="view hidden">
+      <div class="resultbar">
+        <div class="stages" id="stageFilter"></div>
+        <div class="resultactions">
+          <input id="leadFilter" placeholder="Sök bland sparade…" />
+          <button id="leadsCsv" class="ghost">Exportera CSV</button>
+          <button id="leadsBackup" class="ghost" title="Leads sparas i den här webbläsaren. Spara en backup eller flytta till en annan dator.">Backup</button>
+          <label class="button ghost" title="Läs in en backup-fil">Importera<input type="file" id="leadsImport" accept=".json,application/json" hidden></label>
+        </div>
+      </div>
+      <div class="tablewrap">
+        <table id="leadTable">
+          <thead>
+            <tr><th>Poäng</th><th>Företag</th><th>Bransch</th><th>Ort</th><th>Kontakt</th><th>Status</th><th>Webbplats</th><th>Anteckningar</th><th></th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- detaljpanel -->
+  <div id="drawer" class="drawer hidden">
+    <div class="drawer-inner">
+      <button class="close" id="drawerClose">×</button>
+      <div id="drawerBody"></div>
+    </div>
+  </div>
+
+  <div id="keyDialog" class="drawer modal hidden">
+    <form id="keyForm" class="dialog">
+      <h2>API-nyckel till SCB</h2>
+      <p id="keyMsg"></p>
+      <input id="keyInput" type="password" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off" required />
+      <p class="muted small">Nyckeln sparas bara i den här webbläsaren och skickas endast till apiafr.scb.se. Ansök om nyckel hos SCB (allmänna företagsregistret).</p>
+      <div class="actions"><button type="submit" class="primary">Spara</button><button type="button" id="keyCancel" class="ghost">Avbryt</button></div>
+    </form>
+  </div>
+
+  <footer class="muted small">
+    Leads sparas i den här webbläsaren – ta backup ibland (Mina leads → Backup).
+    Data: SCB:s allmänna företagsregister. Respektera reklam-, telefon- och e-postspärrar samt GDPR vid kontakt.
+    Enskilda firmor (fysiska personer) är personuppgifter.
+  </footer>
+  <script>
+/*BACKEND*/
+</script>
+<script>
+/*APP*/
+</script>
+</body>
+</html>
