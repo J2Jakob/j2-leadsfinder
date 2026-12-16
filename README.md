@@ -22,6 +22,14 @@ Data hämtas från Arbetsförmedlingens öppna annons-API (JobTech JobSearch). I
 - **Detaljvyn** visar företagets alla aktuella annonser i Platsbanken.
 - Sökorden och kategorierna finns i `CATS` i `web/jobs.js`. Annonserna cachas i 6 timmar.
 
+## Ekonomi från Bolagsverket (bara i webbsidan)
+
+Senaste digitalt inlämnade årsredovisningen (från 2020, K2/K3) hämtas från Bolagsverkets gratis API för värdefulla datamängder. Ur den läses nettoomsättning och tillväxt mot föregående år, rörelseresultat, årets resultat, medelantal anställda, soliditet och eget kapital.
+
+- **Detaljvyn** visar ekonomin. **Hämta ekonomi** hämtar för markerade rader eller sidan, max 30 åt gången (Bolagsverket tillåter 60 anrop per minut).
+- Tillväxt på minst 10 % ger +10 i leadspoäng. Filtrera med **Signal → Växer**. Siffrorna följer med i CSV-exporten.
+- **Uppsättning (en gång):** API:t kräver en hemlig klientnyckel som inte får ligga i webbsidan. Därför finns en liten gratis token-tjänst i `worker/`. Följ `worker/README.md`: skicka kundanmälan till Bolagsverket, publicera tjänsten på Cloudflare och klistra in adressen under **Inställningar**.
+
 ## Alternativ: med Node-server
 
 Kräver Node.js 18 eller senare. Inga paket behöver installeras.

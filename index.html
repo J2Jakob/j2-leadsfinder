@@ -117,6 +117,9 @@ footer { padding: 6px 20px 16px; }
 .bar .fill.g{background:#188a4a}.bar .fill.o{background:#d69e2e}.bar .fill.r{background:#c53030}.bar b{text-align:right}
 .drawer h4{margin:12px 0 4px}
 .tag.job{background:#e6f0ff;color:#2f5bea;text-decoration:none;margin:3px 0 0;display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.up{color:#188a4a;font-weight:600}.down{color:#c53030;font-weight:600}
+table.fin{width:100%;font-size:13px;margin:6px 0}table.fin td,table.fin th{padding:4px 6px;position:static;background:none}
+.dialog{max-height:92vh;overflow:auto}
 .jobfield{background:#f6f8ff;border:1px solid #e1e8ff;border-radius:8px;padding:10px}
 </style>
 </head>
@@ -236,12 +239,14 @@ footer { padding: 6px 20px 16px; }
             <select id="webFilter" title="Filtrera på signaler: webbplats och jobbannonser">
               <option value="">Signal: alla</option>
               <option value="jobs">Annonserar nu (valda områden)</option>
+              <option value="growth">Växer ≥10 % (hämtad ekonomi)</option>
               <option value="needs">Stort webbbehov (40+)</option>
               <option value="none">Ingen egen domän</option>
               <option value="own">Har egen domän</option>
               <option value="analyzed">Analyserade</option>
             </select>
             <button id="analyzeBtn" class="ghost" disabled title="Analysera webbplatsen för markerade rader, eller raderna på den här sidan">Analysera webb (sidan)</button>
+            <button id="finBtn" class="ghost" disabled title="Hämta senaste årsredovisningen från Bolagsverket för markerade rader, eller raderna på sidan">Hämta ekonomi (sidan)</button>
             <button id="saveSelected" class="ghost" disabled>Spara markerade</button>
             <button id="exportResults" class="ghost" disabled>Exportera CSV</button>
           </div>
@@ -310,6 +315,9 @@ footer { padding: 6px 20px 16px; }
       <label class="lbl" for="gkeyInput">Google API-nyckel för webbanalys (valfri men behövs i praktiken)</label>
       <input id="gkeyInput" type="password" placeholder="AIza…" autocomplete="off" />
       <p class="muted small">Gratis: skapa ett projekt i Google Cloud Console, aktivera <b>PageSpeed Insights API</b> och skapa en API-nyckel (ca 25 000 analyser/dag). Begränsa gärna nyckeln till PageSpeed Insights API och er webbadress. Skickas endast till googleapis.com. Båda nycklarna sparas bara i den här webbläsaren.</p>
+      <label class="lbl" for="bvUrlInput">Token-tjänst för Bolagsverket (ekonomi, valfri)</label>
+      <input id="bvUrlInput" type="url" placeholder="https://j2-bolagsverket-token.….workers.dev" autocomplete="off" />
+      <p class="muted small">Adressen till er token-tjänst (se <code>worker/README.md</code>). Den håller Bolagsverkets nyckel hemlig; själva årsredovisningarna hämtas direkt från Bolagsverket.</p>
       <div class="actions"><button type="submit" class="primary">Spara</button><button type="button" id="keyCancel" class="ghost">Avbryt</button></div>
     </form>
   </div>
@@ -609,7 +617,7 @@ const SCB = (() => {
 
   function toCsv(rows) {
     const cols = ['namn', 'orgNr', 'score', 'status', 'sni', 'sniText', 'anstalldaKlass', 'omsattningsKlass', 'kommun', 'lan',
-      'gatuAdress', 'postNr', 'postOrt', 'tel', 'epost', 'telefonSparr', 'startDat', 'jobbannonser', 'webbplats', 'webbDoman', 'webbBehov', 'mobilPrestanda', 'webbProblem', 'kontaktperson', 'anteckningar'];
+      'gatuAdress', 'postNr', 'postOrt', 'tel', 'epost', 'telefonSparr', 'startDat', 'jobbannonser', 'webbplats', 'webbDoman', 'webbBehov', 'mobilPrestanda', 'webbProblem', 'rakenskapsar', 'omsattningKr', 'tillvaxtProcent', 'aretsResultatKr', 'medelantalAnstallda', 'kontaktperson', 'anteckningar'];
     const esc = (v) => { const s = v == null ? '' : String(v); return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     const lines = [cols.join(';')];
     for (const r of rows) {
@@ -978,6 +986,202 @@ const JOBS = (() => {
 
 </script>
 <script>
+/* Ekonomi från Bolagsverkets API för värdefulla datamängder (digitala årsredovisningar, iXBRL).
+   Inloggning: en liten token-tjänst (se worker/) håller klientnyckeln och lämnar ut korttidsbiljetter. */
+'use strict';
+const FIN = (() => {
+  const GW = 'https://gw.api.bolagsverket.se/vardefulla-datamangder/v1';
+  const LS_URL = 'j2.bvTokenUrl', LS_PREFIX = 'j2.fin.';
+  const TTL = 30 * 864e5;
+  const MIN_GAP_MS = 1100; // Bolagsverket: 60 anrop/minut
+  const ls = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  };
+  const getTokenUrl = () => ls.get(LS_URL, '');
+  const setTokenUrl = (u) => ls.set(LS_URL, String(u || '').trim());
+  const configured = () => !!getTokenUrl();
+
+  // ---------- token ----------
+  let token = null, tokenExp = 0;
+  async function getToken(force) {
+    if (!force && token && Date.now() < tokenExp) return token;
+    const url = getTokenUrl();
+    if (!url) throw new Error('Ekonomidata är inte uppsatt: ange adressen till token-tjänsten under Inställningar.');
+    let res;
+    try { res = await fetch(url, { method: 'POST' }); } catch { throw new Error('Kunde inte nå token-tjänsten för Bolagsverket.'); }
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok || !j.access_token) throw new Error('Token-tjänsten svarade fel: ' + (j.error_description || j.error || res.status));
+    token = j.access_token;
+    tokenExp = Date.now() + Math.max(30, (Number(j.expires_in) || 3600) - 60) * 1000;
+    return token;
+  }
+
+  // ---------- anrop med strypning ----------
+  let chain = Promise.resolve(), last = 0;
+  function throttled(fn) {
+    const run = chain.then(async () => {
+      const w = last + MIN_GAP_MS - Date.now();
+      if (w > 0) await new Promise((r) => setTimeout(r, w));
+      try { return await fn(); } finally { last = Date.now(); }
+    });
+    chain = run.catch(() => {});
+    return run;
+  }
+  async function bv(path, { method = 'GET', body, binary = false } = {}) {
+    return throttled(async () => {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const t = await getToken(attempt > 0);
+        const res = await fetch(GW + path, {
+          method,
+          headers: { Authorization: 'Bearer ' + t, Accept: binary ? '*/*' : 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+          body: body ? JSON.stringify(body) : undefined,
+        });
+        if (res.status === 401 && attempt === 0) continue;
+        if (res.status === 404) return null;
+        if (res.status === 429) throw new Error('Bolagsverket begränsar antalet anrop (max 60/minut). Vänta en stund.');
+        if (!res.ok) { const x = await res.text().catch(() => ''); throw new Error(`Bolagsverket svarade ${res.status}: ${x.slice(0, 160)}`); }
+        return binary ? { buf: await res.arrayBuffer(), type: res.headers.get('content-type') || '' } : res.json();
+      }
+    });
+  }
+
+  // ---------- dokumentlista ----------
+  // Svarets exakta form är inte publikt dokumenterad, så vi letar upp listan och fälten tolerant.
+  function findArray(o) {
+    if (Array.isArray(o)) return o;
+    if (o && typeof o === 'object') for (const v of Object.values(o)) { const a = findArray(v); if (a && a.length && typeof a[0] === 'object') return a; }
+    return null;
+  }
+  const pick = (o, re) => { for (const [k, v] of Object.entries(o || {})) if (re.test(k) && v != null && typeof v !== 'object') return v; return null; };
+  function normalizeDocs(json) {
+    return (findArray(json) || []).map((d) => ({
+      id: pick(d, /^dokument.?id$|^id$/i),
+      format: String(pick(d, /format|typ/i) || ''),
+      periodTom: String(pick(d, /period.*tom|tom$|slut/i) || '').slice(0, 10),
+      registrerad: String(pick(d, /registrer|inkom|tidpunkt|datum/i) || '').slice(0, 10),
+    })).filter((d) => d.id);
+  }
+
+  // ---------- zip (för dokument som levereras packade) ----------
+  async function unzipFirstReport(buf) {
+    const u8 = new Uint8Array(buf), dv = new DataView(buf);
+    let eocd = -1;
+    for (let i = u8.length - 22; i >= Math.max(0, u8.length - 66000); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    if (eocd < 0) throw new Error('Ogiltig zip-fil');
+    let p = dv.getUint32(eocd + 16, true);
+    const n = dv.getUint16(eocd + 10, true);
+    const entries = [];
+    for (let i = 0; i < n; i++) {
+      const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true);
+      const nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
+      const off = dv.getUint32(p + 42, true);
+      const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nlen));
+      entries.push({ name, method, csize, off });
+      p += 46 + nlen + xlen + clen;
+    }
+    const e = entries.find((x) => /\.x?html?$/i.test(x.name)) || entries[0];
+    if (!e) throw new Error('Tom zip-fil');
+    const start = e.off + 30 + dv.getUint16(e.off + 26, true) + dv.getUint16(e.off + 28, true);
+    const data = u8.subarray(start, start + e.csize);
+    if (e.method === 0) return new TextDecoder().decode(data);
+    if (e.method !== 8) throw new Error('Okänd komprimering i zip-filen');
+    const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Response(stream).text();
+  }
+
+  // ---------- iXBRL-tolkning ----------
+  const CONCEPTS = {
+    oms: ['Nettoomsattning'],
+    intakter: ['RorelseintakterLagerforandringarMm', 'Rorelseintakter'],
+    rres: ['Rorelseresultat'],
+    refp: ['ResultatEfterFinansiellaPoster'],
+    res: ['AretsResultat'],
+    anst: ['MedelantaletAnstallda'],
+    sol: ['Soliditet'],
+    ek: ['EgetKapital'],
+    tillg: ['Tillgangar'],
+  };
+  const attr = (s, n) => { const m = s.match(new RegExp('\\b' + n + '\\s*=\\s*"([^"]*)"', 'i')); return m ? m[1] : null; };
+  const stripTags = (s) => s.replace(/<[^>]+>/g, '');
+  function parseNumber(txt, format, scale, sign) {
+    let t = stripTags(txt).replace(/&nbsp;|&#160;| |\s/g, '');
+    if (!t || /^[-–—]$/.test(t)) return 0;
+    if (/comma/i.test(format || '')) t = t.replace(/\./g, '').replace(',', '.');
+    else t = t.replace(/,/g, '');
+    let v = parseFloat(t.replace(/[^0-9.]/g, '')); // tecken anges med sign="-", inte i texten
+    if (!isFinite(v)) return null;
+    v *= 10 ** (Number(scale) || 0);
+    return sign === '-' ? -v : v;
+  }
+  function parseIxbrl(html) {
+    const ctx = {};
+    const reCtx = /<xbrli:context\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/xbrli:context>/gi;
+    let m;
+    while ((m = reCtx.exec(html))) {
+      const b = m[2];
+      const g = (t) => { const x = b.match(new RegExp('<xbrli:' + t + '>\\s*([^<\\s]+)\\s*<')); return x ? x[1] : null; };
+      ctx[m[1]] = { start: g('startDate'), end: g('endDate') || g('instant'), instant: !!g('instant') };
+    }
+    const facts = [];
+    const reF = /<ix:nonFraction\b([^>]*)>([\s\S]*?)<\/ix:nonFraction>/gi;
+    while ((m = reF.exec(html))) {
+      const a = m[1];
+      const name = (attr(a, 'name') || '').split(':').pop();
+      const c = ctx[attr(a, 'contextRef')];
+      if (!name || !c) continue;
+      const v = parseNumber(m[2], attr(a, 'format'), attr(a, 'scale'), attr(a, 'sign'));
+      if (v != null) facts.push({ name, end: c.end, start: c.start, v });
+    }
+    const ends = [...new Set(facts.filter((f) => f.start).map((f) => f.end))].sort().reverse();
+    const allEnds = ends.length ? ends : [...new Set(facts.map((f) => f.end))].sort().reverse();
+    const year = (end) => {
+      const o = {};
+      for (const [k, names] of Object.entries(CONCEPTS)) {
+        for (const nm of names) { const f = facts.find((x) => x.name === nm && x.end === end); if (f) { o[k] = f.v; break; } }
+      }
+      if (o.oms == null && o.intakter != null) o.oms = o.intakter;
+      return o;
+    };
+    const curEnd = allEnds[0], prevEnd = allEnds[1];
+    const cur = curEnd ? year(curEnd) : {}, prev = prevEnd ? year(prevEnd) : {};
+    const curStart = (facts.find((f) => f.end === curEnd && f.start) || {}).start || null;
+    const growth = cur.oms && prev.oms ? ((cur.oms - prev.oms) / Math.abs(prev.oms)) * 100 : null;
+    return { period: { from: curStart, to: curEnd || null }, prevTo: prevEnd || null, cur, prev, growth };
+  }
+
+  // ---------- publik funktion ----------
+  function cached(orgnr) { const c = ls.get(LS_PREFIX + orgnr, null); return c && Date.now() - c.t < TTL ? c.r : null; }
+
+  async function fetchFinancials(orgnr, { force = false } = {}) {
+    orgnr = String(orgnr).replace(/\D/g, '').slice(-10);
+    if (!force) { const c = cached(orgnr); if (c) return c; }
+    const list = normalizeDocs(await bv('/dokumentlista', { method: 'POST', body: { identitetsbeteckning: orgnr } }));
+    let r;
+    const reports = list.filter((d) => !d.format || /xbrl|xhtml|zip|html/i.test(d.format));
+    if (!reports.length) r = { status: 'saknas', antalDokument: list.length };
+    else {
+      reports.sort((a, b) => (b.periodTom || b.registrerad).localeCompare(a.periodTom || a.registrerad));
+      const doc = reports[0];
+      const got = await bv('/dokument/' + encodeURIComponent(doc.id), { binary: true });
+      if (!got) r = { status: 'saknas' };
+      else {
+        const head = new Uint8Array(got.buf, 0, 2);
+        const html = head[0] === 0x50 && head[1] === 0x4b ? await unzipFirstReport(got.buf) : new TextDecoder().decode(got.buf);
+        r = { status: 'ok', ...parseIxbrl(html), registrerad: doc.registrerad, dokumentId: doc.id };
+        if (r.cur.oms == null && r.cur.res == null) r.status = 'otolkad';
+      }
+    }
+    r.hamtad = new Date().toISOString();
+    ls.set(LS_PREFIX + orgnr, { t: Date.now(), r });
+    return r;
+  }
+
+  return { configured, getTokenUrl, setTokenUrl, fetchFinancials, cached, parseIxbrl, normalizeDocs, unzipFirstReport, getToken };
+})();
+
+</script>
+<script>
 'use strict';
 /* J2 Leadsfinder – frontend (vanilla JS) */
 
@@ -1033,6 +1237,7 @@ function showKeyDialog(msg) {
   $('#keyMsg').innerHTML = msg || '';
   $('#keyInput').value = SCB.getKey();
   $('#gkeyInput').value = WEB.getGoogleKey();
+  $('#bvUrlInput').value = FIN.getTokenUrl();
   $('#keyDialog').classList.remove('hidden');
   $('#keyInput').focus();
 }
@@ -1043,6 +1248,7 @@ function setupKeyDialog() {
     e.preventDefault();
     SCB.setKey($('#keyInput').value);
     WEB.setGoogleKey($('#gkeyInput').value);
+    FIN.setTokenUrl($('#bvUrlInput').value);
     $('#keyDialog').classList.add('hidden');
     if (!state.meta) init();
   };
@@ -1092,6 +1298,7 @@ async function init() {
   $('#selectAll').onchange = (e) => { pageRows().forEach((r) => e.target.checked ? state.selected.add(r.peOrgNr) : state.selected.delete(r.peOrgNr)); renderResults(); };
   $('#saveSelected').onclick = saveSelected;
   $('#analyzeBtn').onclick = analyzeWeb;
+  $('#finBtn').onclick = fetchFinMany;
   setupJobFilters();
   $('#webFilter').onchange = () => { state.page = 0; applyView(); };
   $('#exportResults').onclick = exportResults;
@@ -1259,6 +1466,7 @@ function applyView() {
   else if (wf === 'analyzed') rows = rows.filter((r) => r.webb?.analysis);
   else if (wf === 'needs') rows = rows.filter((r) => r.webbSort >= 40);
   else if (wf === 'jobs') rows = rows.filter((r) => r.jobb?.length);
+  else if (wf === 'growth') rows = rows.filter((r) => r.tillvaxt != null && r.tillvaxt >= 10);
   const { key, asc } = state.sort;
   rows = [...rows].sort((a, b) => {
     const x = a[key], y = b[key];
@@ -1274,17 +1482,111 @@ const pageRows = () => state.view.slice(state.page * PAGE_SIZE, (state.page + 1)
 const scoreClass = (s) => (s >= 60 ? 'hi' : s >= 35 ? 'mid' : 'lo');
 
 // ---------- Jobbannonser (steg 3) ----------
-function attachJobs(r) {
+function rescore(r) {
   if (r.baseScore == null) { r.baseScore = r.score; r.baseReasons = r.reasons; }
+  let s = r.baseScore; const why = [...r.baseReasons];
+  if (r.jobb?.length) {
+    const cats = [...new Set(r.jobb.flatMap((x) => x.cats || []))].map((c) => JOBS.catLabel(c).toLowerCase()).join(', ');
+    s += 15; why.push(`Annonserar just nu inom ${cats} (+15)`);
+  }
+  if (r.tillvaxt != null && r.tillvaxt >= 10) { s += 10; why.push(`Omsättningen växte ${Math.round(r.tillvaxt)} % senaste året (+10)`); }
+  r.score = Math.min(100, s); r.reasons = why;
+  return r;
+}
+
+function attachJobs(r) {
   const ads = (state.jobIdx && state.jobIdx.get(r.orgNr)) || [];
   r.jobb = ads.map((x) => ({ headline: x.headline, url: x.url, publicerad: x.publicerad, ort: x.ort, cats: x.cats }));
   r.jobbannonser = ads.map((x) => x.headline).join(' | ');
-  if (ads.length) {
-    const cats = [...new Set(ads.flatMap((x) => x.cats))].map((c) => JOBS.catLabel(c).toLowerCase()).join(', ');
-    r.score = Math.min(100, r.baseScore + 15);
-    r.reasons = [...r.baseReasons, `Annonserar just nu inom ${cats} (+15)`];
-  } else { r.score = r.baseScore; r.reasons = r.baseReasons; }
+  attachFin(r);
+  return rescore(r);
+}
+
+// ---------- Ekonomi (Bolagsverket) ----------
+function attachFin(r) {
+  const f = FIN.cached(r.orgNr);
+  r.fin = f;
+  r.tillvaxt = f && f.status === 'ok' && f.growth != null ? f.growth : null;
   return r;
+}
+const fmtKr = (v) => {
+  if (v == null || !isFinite(v)) return '–';
+  const a = Math.abs(v);
+  if (a >= 1e6) return (v / 1e6).toLocaleString('sv-SE', { maximumFractionDigits: 1 }) + ' mkr';
+  if (a >= 1e3) return Math.round(v / 1e3).toLocaleString('sv-SE') + ' tkr';
+  return Math.round(v).toLocaleString('sv-SE') + ' kr';
+};
+const fmtPct = (g) => (g == null ? '' : `<span class="${g >= 0 ? 'up' : 'down'}">${g >= 0 ? '+' : ''}${Math.round(g)} %</span>`);
+const fmtSol = (s) => (s == null ? '–' : (Math.abs(s) <= 1.5 ? s * 100 : s).toLocaleString('sv-SE', { maximumFractionDigits: 1 }) + ' %');
+
+function finCell(r) {
+  const f = r.fin;
+  if (!f) return '';
+  if (f.status !== 'ok') return `<div class="sub">${f.status === 'saknas' ? 'ingen digital årsredovisning' : 'årsredovisning gick inte att tolka'}</div>`;
+  return `<div class="sub" title="Räkenskapsår ${esc(f.period.from || '')}–${esc(f.period.to || '')}">${fmtKr(f.cur.oms)} ${fmtPct(f.growth)} <span class="muted">(${esc((f.period.to || '').slice(0, 4))})</span></div>`;
+}
+
+function renderFin(f, configured) {
+  if (!configured) return '<p class="muted">Inte uppsatt. Ekonomi kräver en gratis nyckel från Bolagsverket och en liten token-tjänst, se <code>worker/README.md</code> i projektet. Ange sedan tjänstens adress under <b>Inställningar</b>.</p>';
+  if (!f) return '<p class="muted">Inte hämtad ännu.</p>';
+  if (f.status === 'saknas') return '<p class="muted">Ingen digitalt inlämnad årsredovisning hos Bolagsverket (finns från 2020, ej pappersinlämnade).</p>';
+  if (f.status !== 'ok') return '<p class="muted">Årsredovisningen hittades men nyckeltalen gick inte att läsa ut.</p>';
+  const row = (l, c, p) => `<tr><td>${l}</td><td><b>${c}</b></td><td class="muted">${p ?? ''}</td></tr>`;
+  return `
+    <table class="fin">
+      <tr><th></th><th>${esc((f.period.to || '').slice(0, 4))}</th><th>${esc((f.prevTo || '').slice(0, 4))}</th></tr>
+      ${row('Nettoomsättning', fmtKr(f.cur.oms) + ' ' + fmtPct(f.growth), fmtKr(f.prev.oms))}
+      ${row('Rörelseresultat', fmtKr(f.cur.rres), fmtKr(f.prev.rres))}
+      ${row('Årets resultat', fmtKr(f.cur.res), fmtKr(f.prev.res))}
+      ${row('Medelantal anställda', f.cur.anst ?? '–', f.prev.anst ?? '–')}
+      ${row('Soliditet', fmtSol(f.cur.sol), fmtSol(f.prev.sol))}
+      ${row('Eget kapital', fmtKr(f.cur.ek), fmtKr(f.prev.ek))}
+    </table>
+    <p class="muted small">Räkenskapsår ${esc(f.period.from || '?')} – ${esc(f.period.to || '?')} · registrerad ${esc(f.registrerad || '?')} · källa: Bolagsverket</p>`;
+}
+
+async function loadFin(orgnr, force) {
+  const box = $('#dFin');
+  if (!box) return;
+  if (!FIN.configured()) { box.innerHTML = renderFin(null, false); return; }
+  const c = !force && FIN.cached(orgnr);
+  if (c) { box.innerHTML = renderFin(c, true); return; }
+  box.innerHTML = '<p class="muted"><span class="spinner"></span>Hämtar årsredovisning från Bolagsverket…</p>';
+  try {
+    const f = await FIN.fetchFinancials(orgnr, { force });
+    box.innerHTML = renderFin(f, true);
+    for (const r of state.results) if (r.orgNr === orgnr) rescore(attachFin(r));
+    applyView();
+  } catch (e) {
+    box.innerHTML = `<p class="error">${esc(e.message)}</p>`;
+  }
+}
+
+let finRunning = false;
+async function fetchFinMany() {
+  if (finRunning) return;
+  if (!FIN.configured()) { showKeyDialog('Ange adressen till token-tjänsten för Bolagsverket för att hämta ekonomi (se <code>worker/README.md</code>).'); return; }
+  const pool = state.selected.size ? state.view.filter((r) => state.selected.has(r.peOrgNr)) : pageRows();
+  const todo = pool.filter((r) => !r.fin).slice(0, 30);
+  if (!todo.length) { setStatus(`Ekonomi är redan hämtad för ${state.selected.size ? 'de markerade' : 'raderna på sidan'}.`); return; }
+  finRunning = true; $('#finBtn').disabled = true;
+  let done = 0, fail = 0;
+  try {
+    for (const r of todo) {
+      setStatus(`<span class="spinner"></span>Hämtar årsredovisningar från Bolagsverket… ${done} av ${todo.length} (ca 2 s per företag)`);
+      try { await FIN.fetchFinancials(r.orgNr); } catch (e) { fail++; if (/token|uppsatt|begränsar/i.test(e.message)) throw e; }
+      done++;
+      rescore(attachFin(r));
+      renderResults();
+    }
+    const growing = todo.filter((r) => r.tillvaxt != null && r.tillvaxt >= 10).length;
+    setStatus(`Klart: ekonomi hämtad för ${done - fail} företag${fail ? `, ${fail} misslyckades` : ''}. ${growing} av dem växte minst 10 %. Filtrera med <b>Signal → Växer</b>.`);
+  } catch (e) {
+    setStatus(`<span class="error">${esc(e.message)}</span>`);
+  } finally {
+    finRunning = false; $('#finBtn').disabled = false;
+    applyView();
+  }
 }
 
 function jobTag(r) {
@@ -1444,7 +1746,9 @@ async function analyzeWeb() {
 const webCsvFields = (r) => {
   const w = WEB.info(r), a = w.analysis;
   return { ...r, webbDoman: w.domain, webbBehov: !w.own ? (w.source === 'webbmejl' ? 'ingen egen domän' : '') : a ? (a.status === 'down' ? 'svarar inte' : a.badScore) : '',
-    mobilPrestanda: a?.scores?.perf ?? '', webbProblem: (a?.issues || []).join(', ') };
+    mobilPrestanda: a?.scores?.perf ?? '', webbProblem: (a?.issues || []).join(', '),
+    ...(() => { const f = FIN.cached(r.orgNr); return f && f.status === 'ok'
+      ? { rakenskapsar: (f.period.to || '').slice(0, 4), omsattningKr: f.cur.oms ?? '', tillvaxtProcent: f.growth != null ? Math.round(f.growth) : '', aretsResultatKr: f.cur.res ?? '', medelantalAnstallda: f.cur.anst ?? '' } : {}; })() };
 };
 
 function contactCell(r) {
@@ -1464,7 +1768,7 @@ function renderResults() {
           <div class="sub">${esc(r.orgNr)} · ${esc(r.jurform)}</div>${jobTag(r)}</td>
       <td>${esc(r.sniText)}<div class="sub">${esc(r.sni)}</div></td>
       <td>${esc(r.anstalldaKlass.replace(' anställda', ''))}</td>
-      <td>${esc(r.omsattningsKlass)}</td>
+      <td>${esc(r.omsattningsKlass)}${finCell(r)}</td>
       <td>${esc(r.adress.postOrt || r.kommun)}<div class="sub">${esc(r.kommun)}</div></td>
       <td>${contactCell(r)}</td>
       <td class="webcell">${webBadge(r.webb)}</td>
@@ -1490,6 +1794,8 @@ function updateButtons() {
   $('#saveSelected').textContent = state.selected.size ? `Spara markerade (${state.selected.size})` : 'Spara markerade';
   $('#exportResults').disabled = state.view.length === 0;
   $('#analyzeBtn').disabled = analyzing || state.view.length === 0;
+  $('#finBtn').disabled = finRunning || state.view.length === 0;
+  $('#finBtn').textContent = state.selected.size ? `Hämta ekonomi (${state.selected.size})` : 'Hämta ekonomi (sidan)';
   $('#analyzeBtn').textContent = state.selected.size ? `Analysera webb (${state.selected.size})` : 'Analysera webb (sidan)';
 }
 
@@ -1501,7 +1807,7 @@ async function saveSelected() {
 
 async function saveLeads(rows) {
   if (!rows.length) return;
-  const payload = rows.map(({ saved, webb, webbSort, baseScore, baseReasons, ...r }) => ({ ...r, ...(webb?.own && webb.confidence === 'hög' && !r.webbplats ? { webbplats: webb.domain } : {}) }));
+  const payload = rows.map(({ saved, webb, webbSort, baseScore, baseReasons, fin, ...r }) => ({ ...r, ...(webb?.own && webb.confidence === 'hög' && !r.webbplats ? { webbplats: webb.domain } : {}) }));
   await api('/api/leads', { method: 'POST', body: payload });
   rows.forEach((r) => (r.saved = true));
   await loadLeads();
@@ -1553,6 +1859,8 @@ async function openCompany(id) {
       </form>
       <div class="muted small">${cw.source === 'e-post' ? `Hittad via e-postadressen (säkerhet: ${esc(cw.confidence)}).` : cw.source === 'webbmejl' ? `E-post via ${esc(cw.mailDomain || 'webbmejl')}: ingen egen domän hittad.` : cw.source === 'manuell' ? 'Inskriven manuellt.' : cw.source === 'sparad' ? 'Från sparat lead.' : 'Ingen e-post i registret.'}</div>
       <div id="dWeb">${renderAnalysis(cw.analysis, cw.domain)}</div>
+      <h3>Ekonomi <button type="button" class="ghost small" id="dFinRefresh" title="Hämta på nytt från Bolagsverket">Uppdatera</button></h3>
+      <div id="dFin"></div>
       <h3>Jobbannonser</h3>
       <div id="dJobs"><p class="muted"><span class="spinner"></span>Hämtar från Platsbanken…</p></div>
       ${aes.length ? `<h3>Aktiva arbetsställen</h3>${aes.slice(0, 30).map((a) => `
@@ -1560,6 +1868,8 @@ async function openCompany(id) {
         ${a.tel ? `<br>☎ ${esc(a.tel)}` : ''}${a.epost ? ` · ✉ ${esc(a.epost)}` : ''}</div>`).join('')}` : ''}
     `;
     loadEmployerAds(c.orgNr);
+    loadFin(c.orgNr);
+    $('#dFinRefresh').onclick = () => loadFin(c.orgNr, true);
     const s = $('#drawerSave');
     if (s) s.onclick = async () => { await saveLeads([state.results.find((r) => r.peOrgNr === c.peOrgNr) || attachWeb(c)]); openCompany(id); };
     $('#dWebForm').onsubmit = async (e) => {

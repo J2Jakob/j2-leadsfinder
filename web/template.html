@@ -16,6 +16,9 @@
 .bar .fill.g{background:#188a4a}.bar .fill.o{background:#d69e2e}.bar .fill.r{background:#c53030}.bar b{text-align:right}
 .drawer h4{margin:12px 0 4px}
 .tag.job{background:#e6f0ff;color:#2f5bea;text-decoration:none;margin:3px 0 0;display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.up{color:#188a4a;font-weight:600}.down{color:#c53030;font-weight:600}
+table.fin{width:100%;font-size:13px;margin:6px 0}table.fin td,table.fin th{padding:4px 6px;position:static;background:none}
+.dialog{max-height:92vh;overflow:auto}
 .jobfield{background:#f6f8ff;border:1px solid #e1e8ff;border-radius:8px;padding:10px}
 </style>
 </head>
@@ -135,12 +138,14 @@
             <select id="webFilter" title="Filtrera på signaler: webbplats och jobbannonser">
               <option value="">Signal: alla</option>
               <option value="jobs">Annonserar nu (valda områden)</option>
+              <option value="growth">Växer ≥10 % (hämtad ekonomi)</option>
               <option value="needs">Stort webbbehov (40+)</option>
               <option value="none">Ingen egen domän</option>
               <option value="own">Har egen domän</option>
               <option value="analyzed">Analyserade</option>
             </select>
             <button id="analyzeBtn" class="ghost" disabled title="Analysera webbplatsen för markerade rader, eller raderna på den här sidan">Analysera webb (sidan)</button>
+            <button id="finBtn" class="ghost" disabled title="Hämta senaste årsredovisningen från Bolagsverket för markerade rader, eller raderna på sidan">Hämta ekonomi (sidan)</button>
             <button id="saveSelected" class="ghost" disabled>Spara markerade</button>
             <button id="exportResults" class="ghost" disabled>Exportera CSV</button>
           </div>
@@ -209,6 +214,9 @@
       <label class="lbl" for="gkeyInput">Google API-nyckel för webbanalys (valfri men behövs i praktiken)</label>
       <input id="gkeyInput" type="password" placeholder="AIza…" autocomplete="off" />
       <p class="muted small">Gratis: skapa ett projekt i Google Cloud Console, aktivera <b>PageSpeed Insights API</b> och skapa en API-nyckel (ca 25 000 analyser/dag). Begränsa gärna nyckeln till PageSpeed Insights API och er webbadress. Skickas endast till googleapis.com. Båda nycklarna sparas bara i den här webbläsaren.</p>
+      <label class="lbl" for="bvUrlInput">Token-tjänst för Bolagsverket (ekonomi, valfri)</label>
+      <input id="bvUrlInput" type="url" placeholder="https://j2-bolagsverket-token.….workers.dev" autocomplete="off" />
+      <p class="muted small">Adressen till er token-tjänst (se <code>worker/README.md</code>). Den håller Bolagsverkets nyckel hemlig; själva årsredovisningarna hämtas direkt från Bolagsverket.</p>
       <div class="actions"><button type="submit" class="primary">Spara</button><button type="button" id="keyCancel" class="ghost">Avbryt</button></div>
     </form>
   </div>
@@ -226,6 +234,9 @@
 </script>
 <script>
 /*JOBS*/
+</script>
+<script>
+/*FIN*/
 </script>
 <script>
 /*APP*/

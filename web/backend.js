@@ -287,7 +287,7 @@ const SCB = (() => {
 
   function toCsv(rows) {
     const cols = ['namn', 'orgNr', 'score', 'status', 'sni', 'sniText', 'anstalldaKlass', 'omsattningsKlass', 'kommun', 'lan',
-      'gatuAdress', 'postNr', 'postOrt', 'tel', 'epost', 'telefonSparr', 'startDat', 'jobbannonser', 'webbplats', 'webbDoman', 'webbBehov', 'mobilPrestanda', 'webbProblem', 'kontaktperson', 'anteckningar'];
+      'gatuAdress', 'postNr', 'postOrt', 'tel', 'epost', 'telefonSparr', 'startDat', 'jobbannonser', 'webbplats', 'webbDoman', 'webbBehov', 'mobilPrestanda', 'webbProblem', 'rakenskapsar', 'omsattningKr', 'tillvaxtProcent', 'aretsResultatKr', 'medelantalAnstallda', 'kontaktperson', 'anteckningar'];
     const esc = (v) => { const s = v == null ? '' : String(v); return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     const lines = [cols.join(';')];
     for (const r of rows) {

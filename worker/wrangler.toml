@@ -1,0 +1,9 @@
+name = "j2-bolagsverket-token"
+main = "bolagsverket-token.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Webbadresser som får hämta biljetter, kommaseparerade.
+# "null" behövs om du öppnar j2-leadsfinder.html direkt som fil på datorn.
+ALLOWED_ORIGINS = "https://j2jakob.github.io,null"
+BV_TOKEN_URL = "https://portal.api.bolagsverket.se/oauth2/token"
