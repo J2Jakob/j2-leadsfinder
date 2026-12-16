@@ -19,6 +19,11 @@
 .up{color:#188a4a;font-weight:600}.down{color:#c53030;font-weight:600}
 table.fin{width:100%;font-size:13px;margin:6px 0}table.fin td,table.fin th{padding:4px 6px;position:static;background:none}
 .dialog{max-height:92vh;overflow:auto}
+.dialog.help{position:relative;width:min(680px,94vw)}.dialog.help h3{margin:18px 0 6px}
+.helptable{width:100%;border-collapse:collapse;font-size:13px}.helptable td{position:static;background:none;padding:5px 6px;border-bottom:1px solid var(--line)}
+.helptable td:last-child{text-align:right;white-space:nowrap;font-weight:600}.helptable td:last-child:not(:only-child){min-width:60px}
+.helptable.desc td:last-child{text-align:left;white-space:normal;font-weight:400}
+.helptable tr td:first-child:has(.wtag),.helptable tr td:first-child:has(.tag),.helptable tr td:first-child:has(.up){white-space:nowrap}
 .jobfield{background:#f6f8ff;border:1px solid #e1e8ff;border-radius:8px;padding:10px}
 </style>
 </head>
@@ -30,6 +35,7 @@ table.fin{width:100%;font-size:13px;margin:6px 0}table.fin td,table.fin th{paddi
       <button class="tab" data-view="leads">Mina leads <span id="leadCount" class="pill">0</span></button>
     </nav>
     <div id="updated" class="muted small"></div>
+    <button id="helpBtn" class="ghost">Hjälp</button>
     <button id="keyBtn" class="ghost">Inställningar</button>
   </header>
 
@@ -155,14 +161,14 @@ table.fin{width:100%;font-size:13px;margin:6px 0}table.fin td,table.fin th{paddi
             <thead>
               <tr>
                 <th><input type="checkbox" id="selectAll" /></th>
-                <th data-sort="score">Poäng</th>
+                <th data-sort="score">Poäng <span class="hint" data-help="poang" title="Vad betyder poängen?">?</span></th>
                 <th data-sort="namn">Företag</th>
                 <th data-sort="sniText">Bransch</th>
                 <th data-sort="anstKl">Anställda</th>
                 <th data-sort="omsKl">Omsättning</th>
                 <th data-sort="kommun">Ort</th>
                 <th>Kontakt</th>
-                <th data-sort="webbSort" title="Webbbehov: högre = större förbättringsbehov">Webb</th>
+                <th data-sort="webbSort" title="Webbbehov: högre = större förbättringsbehov">Webb <span class="hint" data-help="webb" title="Vad betyder webbresultatet?">?</span></th>
                 <th data-sort="startDat">Start</th>
                 <th></th>
               </tr>
@@ -201,6 +207,63 @@ table.fin{width:100%;font-size:13px;margin:6px 0}table.fin td,table.fin th{paddi
     <div class="drawer-inner">
       <button class="close" id="drawerClose">×</button>
       <div id="drawerBody"></div>
+    </div>
+  </div>
+
+  <div id="helpDialog" class="drawer modal hidden">
+    <div class="dialog help">
+      <button class="close" id="helpClose" aria-label="Stäng">×</button>
+      <h2>Så läser du resultaten</h2>
+      <p>Det finns två olika siffror. <b>Leadspoäng</b> visar hur väl företaget passar som kund (högre är bättre). <b>Webbbehov</b> visar hur mycket webbplatsen behöver förbättras (högre betyder större säljöppning). De hetaste leadsen har <span class="score hi">grön</span> leadspoäng och <span class="wtag hi">rött</span> webbbehov.</p>
+
+      <h3 id="help-poang">Leadspoäng (0–100)</h3>
+      <p class="muted small">Bygger på SCB:s register plus de signaler du hämtat. Håll muspekaren över en poäng för att se exakt vad som gav poäng.</p>
+      <table class="helptable">
+        <tr><td>5–99 anställda</td><td>+25</td></tr>
+        <tr><td>1–4 eller 100–499 anställda</td><td>+15</td></tr>
+        <tr><td>Omsättning 1–100 mkr</td><td>+20</td></tr>
+        <tr><td>Omsättning 0,5–1 mkr eller 100–500 mkr</td><td>+10</td></tr>
+        <tr><td>Har telefon i registret</td><td>+10</td></tr>
+        <tr><td>Har e-post i registret</td><td>+10</td></tr>
+        <tr><td>Registrerad arbetsgivare</td><td>+10</td></tr>
+        <tr><td>Aktiebolag</td><td>+10</td></tr>
+        <tr><td>Startat senaste året / senaste 3 åren</td><td>+15 / +8</td></tr>
+        <tr><td>Annonserar just nu inom valda områden (jobbannonser)</td><td>+15</td></tr>
+        <tr><td>Omsättningen växte minst 10 % (hämtad ekonomi)</td><td>+10</td></tr>
+        <tr><td>Stort webbbehov (50+) eller webbplatsen svarar inte</td><td>+15</td></tr>
+        <tr><td>Visst webbbehov (25–49)</td><td>+8</td></tr>
+        <tr><td>Ingen egen domän (e-post via Gmail, Telia m.fl.)</td><td>+10</td></tr>
+      </table>
+      <p class="small">Max 100. <span class="score hi">60+</span> bra lead · <span class="score mid">35–59</span> medel · <span class="score lo">under 35</span> svagare. Webbpoängen räknas in först när webbplatsen är analyserad (utom "Ingen egen domän", som syns direkt).</p>
+
+      <h3 id="help-webb">Webb-kolumnen</h3>
+      <p><b>Webbbehov 0–100</b> väger samman bristerna som Google PageSpeed hittar på mobil:</p>
+      <table class="helptable">
+        <tr><td>Långsam på mobil (prestanda under 50)</td><td>+30</td></tr>
+        <tr><td>Medelsnabb på mobil (prestanda 50–89)</td><td>+15</td></tr>
+        <tr><td>Inte mobilanpassad</td><td>+25</td></tr>
+        <tr><td>Ingen HTTPS</td><td>+20</td></tr>
+        <tr><td>Svag teknisk SEO (under 80)</td><td>+15</td></tr>
+        <tr><td>Brister i tillgänglighet (under 80)</td><td>+10</td></tr>
+        <tr><td>Brister i bästa praxis (under 80)</td><td>+10</td></tr>
+        <tr><td>Huvudinnehållet laddar på över 4 sekunder</td><td>+5</td></tr>
+        <tr><td>Saknar metabeskrivning / sidtitel</td><td>+5 vardera</td></tr>
+      </table>
+      <p class="small"><span class="wtag hi">50+</span> stort behov · <span class="wtag mid">25–49</span> visst behov · <span class="wtag lo">under 25</span> tekniskt bra sajt (sälj hellre design, innehåll eller konvertering).</p>
+      <p><b>"mobil 38"</b> är Googles eget prestandabetyg på mobil, 0–100, där högre är bättre: 90+ bra, 50–89 behöver förbättras, under 50 dåligt. Google simulerar en mellanklassmobil på långsamt 4G, så betyget blir ofta lägre än man tror, och det kan variera några poäng mellan körningar.</p>
+      <table class="helptable desc">
+        <tr><td><span class="wtag hi">Ingen egen domän</span></td><td>E-post via Gmail, Telia m.fl.: troligen ingen ordentlig webbplats. Sorteras som stort behov.</td></tr>
+        <tr><td><span class="wtag hi">Svarar inte</span></td><td>Domänen finns men sajten gick inte att ladda. Sorteras som störst behov.</td></tr>
+        <tr><td><span class="wtag lo">?</span></td><td>Domänen liknar inte företagsnamnet, t.ex. redovisningsbyråns. Kontrollera i detaljvyn.</td></tr>
+        <tr><td>ej analyserad</td><td>Klicka <b>Analysera webb</b> för att mäta.</td></tr>
+      </table>
+
+      <h3>Övriga markeringar</h3>
+      <table class="helptable desc">
+        <tr><td><span class="tag job">Söker: …</span></td><td>Företaget har en aktuell annons i Platsbanken inom dina valda annonsområden.</td></tr>
+        <tr><td><span class="up">+18 %</span> / <span class="down">−5 %</span></td><td>Omsättningens förändring mot föregående år, enligt senaste årsredovisningen.</td></tr>
+        <tr><td><span class="tag bad">spärr</span></td><td>Telefon- eller e-postspärr. Respektera den vid kontakt.</td></tr>
+      </table>
     </div>
   </div>
 

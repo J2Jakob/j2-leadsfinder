@@ -46,6 +46,8 @@ Om datorn går via en proxy (vanligt i företagsnät), starta med `NODE_USE_ENV_
 - **Filter:** bransch (SNI 2025, sök på text, kod, kodprefix som `56` eller avdelning `A–U`), län, kommun, antal anställda, omsättning, bolagsform, startdatum och namn.
 - **Snabbval** för vanliga målgrupper (restauranger, hantverkare, skönhet och hälsa, mäklare, byråer, e-handel, nystartade AB m.m.). Ändra dem i `PRESETS` i `public/app.js`.
 - **Leadspoäng 0–100** utifrån storlek, omsättning, kontaktuppgifter, arbetsgivarstatus, bolagsform och hur nystartat företaget är. Håll muspekaren över poängen för att se varför. Ändra viktningen i `scoreLead()` i `server.js`.
+- **Webbehov i poängen (webbsidan):** stort webbbehov (50+) eller sajt som inte svarar +15, visst webbbehov (25–49) +8, ingen egen domän +10. Räknas in när webbplatsen är analyserad (ingen egen domän syns direkt). Ändra i `rescore()` i `web/app.js`.
+- **Hjälp:** knappen *Hjälp* uppe till höger och **?** vid kolumnerna Poäng och Webb förklarar leadspoängen, webbehovet och "mobil 38".
 - **Detaljvy** med alla branscher, arbetsställen och snabblänkar (Google för att hitta webbplats, Allabolag, LinkedIn, karta).
 - **Mina leads:** spara leads, sätt status (Ny → Kontaktad → Möte bokat → Offert skickad → Kund / Ej intresserad), webbplats, kontaktperson och anteckningar. Sparas i `data/leads.json`.
 - **CSV-export** (semikolonseparerad med BOM, så den öppnas rätt i svensk Excel).

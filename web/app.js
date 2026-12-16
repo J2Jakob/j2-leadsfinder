@@ -114,6 +114,7 @@ async function init() {
   $('#selectAll').onchange = (e) => { pageRows().forEach((r) => e.target.checked ? state.selected.add(r.peOrgNr) : state.selected.delete(r.peOrgNr)); renderResults(); };
   $('#saveSelected').onclick = saveSelected;
   $('#analyzeBtn').onclick = analyzeWeb;
+  setupHelp();
   $('#finBtn').onclick = fetchFinMany;
   setupJobFilters();
   $('#webFilter').onchange = () => { state.page = 0; applyView(); };
@@ -306,6 +307,11 @@ function rescore(r) {
     s += 15; why.push(`Annonserar just nu inom ${cats} (+15)`);
   }
   if (r.tillvaxt != null && r.tillvaxt >= 10) { s += 10; why.push(`Omsättningen växte ${Math.round(r.tillvaxt)} % senaste året (+10)`); }
+  const w = r.webb, wa = w?.analysis;
+  if (w && !w.own && w.source === 'webbmejl') { s += 10; why.push('Ingen egen domän, troligen svag webbnärvaro (+10)'); }
+  else if (wa?.status === 'down') { s += 15; why.push('Webbplatsen svarar inte (+15)'); }
+  else if (wa?.badScore >= 50) { s += 15; why.push(`Stort webbbehov ${wa.badScore}/100 (+15)`); }
+  else if (wa?.badScore >= 25) { s += 8; why.push(`Visst webbbehov ${wa.badScore}/100 (+8)`); }
   r.score = Math.min(100, s); r.reasons = why;
   return r;
 }
@@ -525,7 +531,7 @@ function renderAnalysis(a, domain) {
 }
 
 function refreshWeb(domain) {
-  for (const r of state.results) if (!domain || r.webb?.domain === domain) attachWeb(r);
+  for (const r of state.results) if (!domain || r.webb?.domain === domain) rescore(attachWeb(r));
 }
 
 let analyzing = false;
@@ -770,6 +776,20 @@ function renderLeads() {
     await loadLeads();
   });
   $$('#leadTable [data-open]').forEach((n) => n.onclick = () => openCompany(n.dataset.open));
+}
+
+// ---------- Hjälp ----------
+function openHelp(section) {
+  $('#helpDialog').classList.remove('hidden');
+  const el = section && $('#help-' + section);
+  if (el) el.scrollIntoView({ block: 'start' }); else $('#helpDialog .dialog').scrollTop = 0;
+}
+function setupHelp() {
+  $('#helpBtn').onclick = () => openHelp();
+  $('#helpClose').onclick = () => $('#helpDialog').classList.add('hidden');
+  $('#helpDialog').onclick = (e) => { if (e.target.id === 'helpDialog') $('#helpDialog').classList.add('hidden'); };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#helpDialog').classList.add('hidden'); });
+  $$('[data-help]').forEach((el) => el.addEventListener('click', (e) => { e.stopPropagation(); openHelp(el.dataset.help); }));
 }
 
 function switchView(v) {
